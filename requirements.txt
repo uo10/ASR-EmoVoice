@@ -1,0 +1,15 @@
+# Initial dependencies; validate and pin versions after environment setup.
+numpy
+scipy
+librosa
+soundfile
+scikit-learn
+pandas
+matplotlib
+pyyaml
+python-dotenv
+pytest
+gradio
+openai
+edge-tts
+# Install torch, torchaudio and funasr separately for your hardware.

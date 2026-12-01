@@ -1,1 +1,68 @@
 # ASR-EmoVoice
+
+ASR-EmoVoice is a course project for Mandarin emotion-aware voice interaction. It combines acoustic cues, such as pitch, energy, and pauses, with the meaning of an automatic speech recognition (ASR) transcript. The planned system uses both signals to adapt a spoken reply and shows where the two emotion predictions agree or diverge.
+
+**Project status.** The scaffold defines shared interfaces and development entry points. Model inference, training, fusion, the interface, and external service integration are pending. `app.py` prints a scaffold status message.
+
+## Processing flow
+
+1. Preprocess a recording for the acoustic and ASR paths.
+2. Estimate emotion from the waveform and, in parallel, from the ASR transcript.
+3. Compare fixed-weight and confidence-based fusion. Use the common label order `happy`, `sad`, `angry`, `neutral` throughout the pipeline.
+4. Generate a reply from the transcript, fused prediction, and dialogue history, then synthesize it for playback.
+
+See [the architecture and interface notes](docs/architecture.md) for the shared data structures and module boundaries.
+
+## Local setup
+
+Use Python 3.10. Clone the repository and create an isolated environment.
+
+```console
+git clone https://github.com/uo10/ASR-EmoVoice.git
+cd ASR-EmoVoice
+python -m venv .venv
+```
+
+Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS or Linux. Then install dependencies and check the scaffold.
+
+```console
+python -m pip install -r requirements.txt
+python -m pytest
+python app.py
+```
+
+`requirements.txt` lists initial dependencies. Install compatible versions of PyTorch, torchaudio, and FunASR for your CPU or GPU when developing the model integrations.
+
+Use [`config.yaml`](config.yaml) for shared settings. For optional online services, copy [`.env.example`](.env.example) to a local `.env` and configure your own provider credentials there. Keep credentials, model weights, audio recordings, datasets, and generated results out of Git. `data/metadata.csv` provides the column headers for a manifest. Save populated manifests under `data/processed/` for local use.
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `app.py`, `core/` | Entry point, pipeline orchestration, and shared data structures |
+| `audio/`, `acoustic/` | Audio preprocessing, acoustic features, and speech emotion recognition |
+| `semantic/` | Speech transcription and text emotion recognition |
+| `fusion/` | Fixed and adaptive fusion and disagreement detection |
+| `interaction/`, `ui/` | Dialogue, LLM access, speech synthesis, and the planned Gradio interface |
+| `data/`, `models/` | Local input and model locations with tracked placeholders |
+| `experiments/`, `tests/`, `docs/` | Evaluation, contract checks, and project documentation |
+
+## Team workflow
+
+Open feature pull requests against `dev`. Use `dev` for integration and `main` for stable checkpoints.
+
+| Branch | Primary responsibility |
+| --- | --- |
+| `feature/fusion` | Project lead. Shared interfaces, fusion, LLM and dialogue, system integration, and fusion evaluation |
+| `feature/acoustic` | Member B. Audio preprocessing, acoustic features and classification, plots, data preparation, and acoustic evaluation |
+| `feature/semantic-interaction` | Member C. ASR, text classification, TTS, UI, README, and text and latency evaluation |
+
+Week 1 targets a baseline recording-to-reply flow. Week 2 integrates adaptive fusion and completes the core interaction. Week 3 runs the comparisons and prepares the English report and demo.
+
+## Evaluation plan
+
+Compare acoustic-only, text-only, fixed-fusion, and adaptive-fusion predictions on the same held-out split. Report macro-F1, accuracy, and per-class confusion. Track Chinese character error rate for ASR and latency for the voice interaction. When a fusion variant can abstain, report coverage alongside the accuracy of accepted predictions.
+
+## License
+
+This repository is licensed under the [Apache License 2.0](LICENSE).

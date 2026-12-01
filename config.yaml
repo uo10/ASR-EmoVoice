@@ -1,0 +1,15 @@
+audio:
+  sample_rate: 16000
+  frame_ms: 25
+  hop_ms: 10
+  n_fft: 512
+  n_mels: 40
+  n_mfcc: 13
+emotion:
+  labels: [happy, sad, angry, neutral]
+fusion:
+  fixed_acoustic_weight: 0.5
+  epsilon: 0.000001
+  # Choose thresholds on validation data, not the test set.
+  rejection_threshold: null
+  conflict_threshold: null
