@@ -6,7 +6,8 @@ audio:
   n_mels: 40
   n_mfcc: 13
 emotion:
-  labels: [happy, sad, angry, neutral]
+  # Frozen order; must match DATASET_LABELS in core/schemas.py.
+  labels: [happy, sad, angry, neutral, surprised, disgusted, fearful]
 fusion:
   fixed_acoustic_weight: 0.5
   epsilon: 0.000001

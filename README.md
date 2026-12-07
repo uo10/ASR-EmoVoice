@@ -8,10 +8,28 @@ ASR-EmoVoice is a course project for Mandarin emotion-aware voice interaction. I
 
 1. Preprocess a recording for the acoustic and ASR paths.
 2. Estimate emotion from the waveform and, in parallel, from the ASR transcript.
-3. Compare fixed-weight and confidence-based fusion. Use the common label order `happy`, `sad`, `angry`, `neutral` throughout the pipeline.
+3. Compare fixed-weight and confidence-based fusion. Every branch scores the same seven expressive emotions in a frozen order: `happy`, `sad`, `angry`, `neutral`, `surprised`, `disgusted`, `fearful`. An unavailable or rejected prediction is reported as `uncertain`, which is a status rather than an eighth class.
 4. Generate a reply from the transcript, fused prediction, and dialogue history, then synthesize it for playback.
 
+Predictions describe expressive cues in the audio and transcript. They are not a diagnosis of the speaker's actual mental state, and the dialogue layer treats them as tentative context.
+
 See [the architecture and interface notes](docs/architecture.md) for the shared data structures and module boundaries.
+
+## Emotion label contract
+
+`core/schemas.py` is the single source of truth for labels; import `DATASET_LABELS` from it instead of defining a local label table.
+
+| Item | Contract |
+| --- | --- |
+| Labels | `DATASET_LABELS = ("happy", "sad", "angry", "neutral", "surprised", "disgusted", "fearful")` |
+| Class count | `NUM_CLASSES = len(DATASET_LABELS)`, currently 7 |
+| Probability vector | Shape `(NUM_CLASSES,)`, finite, nonnegative, sum to 1 within `1e-6` |
+| Label vs. vector | `label` equals the argmax; ties resolve to the earliest label in `DATASET_LABELS` |
+| Confidence | The maximum probability; entropy-based confidence is computed separately in fusion |
+| Unavailable or rejected | `available=False`, `probabilities=None`, `label="uncertain"`, `confidence=0` |
+| `uncertain` | A status only. It is never a training class and never a probability column |
+
+`EMOTIONS` remains as an alias for `DATASET_LABELS`. Do not keep a second copy of the label order. A model that cannot cover all seven classes must report the gap explicitly rather than padding missing classes with zeros.
 
 ## Local setup
 
@@ -61,7 +79,7 @@ Week 1 targets a baseline recording-to-reply flow. Week 2 integrates adaptive fu
 
 ## Evaluation plan
 
-Compare acoustic-only, text-only, fixed-fusion, and adaptive-fusion predictions on the same held-out split. Report macro-F1, accuracy, and per-class confusion. Track Chinese character error rate for ASR and latency for the voice interaction. When a fusion variant can abstain, report coverage alongside the accuracy of accepted predictions.
+Compare acoustic-only, text-only, fixed-fusion, and adaptive-fusion predictions on the same held-out split. Report macro-F1 over the seven labels, accuracy, and a 7x7 confusion matrix in the frozen label order, with per-class support. Track Chinese character error rate for ASR and latency for the voice interaction. When a fusion variant can abstain, report coverage alongside the accuracy of accepted predictions, and keep those figures separate from full-set accuracy.
 
 ## License
 
