@@ -1,14 +1,14 @@
-"""89 维传统声学特征。Owner: B。
+"""89-dimensional handcrafted acoustic features. Owner: B.
 
-维度顺序（与 docs/architecture.md 一致）：
-    MFCC 均值+标准差 26
-    Δ   均值+标准差 26
-    ΔΔ  均值+标准差 26
-    F0  均值/标准差/最小/最大 4（仅统计有声帧）
-    RMS 均值/标准差/最大 3
-    ZCR 均值/标准差 2
-    停顿 静音帧占比/平均静音段时长 2
-合计 89 维。
+Dimension order (matches docs/architecture.md):
+    MFCC mean+std           26
+    delta mean+std          26
+    delta-delta mean+std    26
+    F0 mean/std/min/max      4  (voiced frames only)
+    RMS mean/std/max         3
+    ZCR mean/std             2
+    pause ratio/mean pause   2
+Total 89 dimensions.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from core.schemas import AudioSample
 N_FFT = 512
 HOP_LENGTH = 160
 FRAME_LENGTH = 400
-# YIN 需要至少两个最低基频周期，60 Hz @16 kHz 约需 535 点
+# YIN needs at least two periods of the lowest F0; 60 Hz at 16 kHz needs ~535 samples.
 YIN_FRAME_LENGTH = 535
 N_MELS = 40
 N_MFCC = 13
@@ -29,13 +29,13 @@ F0_MIN = 60.0
 F0_MAX = 400.0
 FEATURE_DIM = 89
 
-# 静音判定：取 RMS 的 90 分位的 10%，并设绝对下限
+# Silence detection: 10% of the 90th percentile RMS, with an absolute floor.
 PAUSE_RATIO = 0.1
 PAUSE_FLOOR = 1e-4
 
 
 def _delta(mfcc: np.ndarray, order: int) -> np.ndarray:
-    """帧数不足时返回零，避免短音频触发窗口越界。"""
+    """Return zeros when there are too few frames to compute deltas."""
     frames = mfcc.shape[1]
     width = min(9, frames if frames % 2 else frames - 1)
     if width < 3:
@@ -44,7 +44,7 @@ def _delta(mfcc: np.ndarray, order: int) -> np.ndarray:
 
 
 def _pause_stats(rms: np.ndarray, sample_rate: int) -> tuple[float, float]:
-    """返回静音帧占比与平均连续静音段时长（秒）。"""
+    """Return the silent-frame ratio and mean contiguous pause length in seconds."""
     if rms.size == 0:
         return 0.0, 0.0
 
@@ -68,14 +68,15 @@ def _pause_stats(rms: np.ndarray, sample_rate: int) -> tuple[float, float]:
 
 
 def extract_features(audio: AudioSample) -> np.ndarray:
-    """从 16 kHz 单声道波形提取 89 维特征。
+    """Extract 89 features from a 16 kHz mono waveform.
 
-    短音频会自动补零到一帧；无有声帧时 F0 四个统计量置零。
+    Short clips are zero-padded to one frame; F0 statistics are zero when no
+    voiced frame is detected.
     """
     waveform = np.asarray(audio.waveform, dtype=np.float32).reshape(-1)
     sample_rate = int(audio.sample_rate)
     if waveform.size == 0:
-        raise ValueError("空波形无法提取特征")
+        raise ValueError("cannot extract features from an empty waveform")
 
     if waveform.size < N_FFT:
         waveform = np.pad(waveform, (0, N_FFT - waveform.size))
@@ -85,6 +86,7 @@ def extract_features(audio: AudioSample) -> np.ndarray:
         sr=sample_rate,
         n_mfcc=N_MFCC,
         n_fft=N_FFT,
+        win_length=FRAME_LENGTH,
         hop_length=HOP_LENGTH,
         n_mels=N_MELS,
         fmin=0.0,
@@ -140,6 +142,8 @@ def extract_features(audio: AudioSample) -> np.ndarray:
     ).astype(np.float64)
 
     if features.size != FEATURE_DIM:
-        raise RuntimeError(f"特征维度应为 {FEATURE_DIM}，实际 {features.size}")
+        raise RuntimeError(
+            f"expected {FEATURE_DIM} features, got {features.size}"
+        )
 
     return np.nan_to_num(features, nan=0.0, posinf=0.0, neginf=0.0)

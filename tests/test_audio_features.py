@@ -1,9 +1,10 @@
-"""音频预处理与 89 维特征测试。Owner: B。"""
+"""Tests for audio preprocessing and the 89-dimensional features. Owner: B."""
 
 import numpy as np
 import pytest
 import soundfile as sf
 
+import audio.feature_extraction as feature_module
 from audio.feature_extraction import FEATURE_DIM, extract_features
 from audio.preprocessing import TARGET_SAMPLE_RATE, preprocess
 from core.schemas import AudioSample
@@ -70,3 +71,20 @@ def test_features_for_very_short_audio_are_finite():
 def test_empty_waveform_rejected():
     with pytest.raises(ValueError):
         extract_features(AudioSample(np.zeros(0, dtype=np.float32), 16000))
+
+
+def test_mfcc_uses_25ms_frame_window(monkeypatch):
+    """The MFCC window must be 400 samples (25 ms), not the 512-point FFT size."""
+    captured: dict[str, int] = {}
+    original = feature_module.librosa.feature.mfcc
+
+    def spy(*args, **kwargs):
+        captured.update(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(feature_module.librosa.feature, "mfcc", spy)
+    extract_features(AudioSample(_tone(200.0, 1.0), TARGET_SAMPLE_RATE))
+
+    assert captured["win_length"] == 400
+    assert captured["n_fft"] == 512
+    assert captured["hop_length"] == 160

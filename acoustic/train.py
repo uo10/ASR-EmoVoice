@@ -1,12 +1,12 @@
-"""传统声学模型训练与评估。Owner: B。
+"""Traditional acoustic model training and evaluation. Owner: B.
 
-用法:
-    python acoustic/train.py                         # 训练全部三组
+Usage:
+    python acoustic/train.py                         # train all three models
     python acoustic/train.py --models mfcc_svm,full_svm
-    python acoustic/train.py --limit 2000            # 仅用于联调的小样本试跑
+    python acoustic/train.py --limit 2000            # small smoke run
 
-输入:  data/processed/features.npz
-输出:  models/acoustic_<name>.joblib
+Input:  data/processed/features.npz
+Output: models/acoustic_<name>.joblib
         experiments/results/acoustic_<name>_metrics.json
         experiments/results/acoustic_<name>_confusion.png
         experiments/results/acoustic_<name>_test_predictions.csv
@@ -39,52 +39,64 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-from core.schemas import EMOTIONS
+from core.schemas import DATASET_LABELS, NUM_CLASSES
 
 FEATURES_PATH = PROJECT_ROOT / "data/processed/features.npz"
 MODELS_DIR = PROJECT_ROOT / "models"
 RESULTS_DIR = PROJECT_ROOT / "experiments/results"
 
-# 数据集 emotion_result 的原始顺序，用于 A 尚未更新 EMOTIONS 时兜底
-DATASET_LABELS = ("happy", "sad", "angry", "neutral", "surprised", "disgusted", "fearful")
 MFCC_DIM = 78
 
 CONFIGS = {
     "mfcc_svm": {
         "feature_slice": (0, MFCC_DIM),
         "kind": "svm",
-        "desc": "78 维 MFCC/Δ/ΔΔ + SVM",
+        "desc": "78-dim MFCC/delta/delta-delta + SVM",
     },
     "full_svm": {
         "feature_slice": (0, 89),
         "kind": "svm",
-        "desc": "89 维完整特征 + SVM",
+        "desc": "89-dim full features + SVM",
     },
     "full_rf": {
         "feature_slice": (0, 89),
         "kind": "rf",
-        "desc": "89 维完整特征 + 随机森林",
+        "desc": "89-dim full features + random forest",
     },
 }
 
 SVM_GRID = [{"clf__C": c} for c in (0.1, 1.0, 10.0)]
 RF_GRID = [{"clf__n_estimators": n} for n in (200, 400)]
 
+PREDICTION_COLUMNS = [
+    "sample_id",
+    "split",
+    "y_true",
+    "available",
+    *[f"p_{label}" for label in DATASET_LABELS],
+    "pred_label",
+    "latency_ms",
+    "quality",
+]
+
 
 def resolve_labels(y: np.ndarray) -> list[str]:
-    """优先用 schemas 的标签顺序；A 尚未更新时退回数据集原始顺序。"""
+    """Validate dataset labels against the shared seven-class contract."""
     present = set(np.unique(y).tolist())
-    if set(EMOTIONS) == present:
-        return list(EMOTIONS)
+    unknown = present - set(DATASET_LABELS)
+    if unknown:
+        raise ValueError(f"labels outside DATASET_LABELS: {sorted(unknown)}")
 
-    fallback = [label for label in DATASET_LABELS if label in present]
-    fallback += sorted(present - set(fallback))
-    print(
-        f"[警告] schemas.EMOTIONS 仍是 {len(EMOTIONS)} 类，"
-        f"本次按数据集 {len(fallback)} 类训练: {fallback}",
-        flush=True,
-    )
-    return fallback
+    missing = set(DATASET_LABELS) - present
+    if missing:
+        print(f"[warn] labels absent from the dataset: {sorted(missing)}", flush=True)
+
+    labels = list(DATASET_LABELS)
+    if len(labels) != NUM_CLASSES:
+        raise RuntimeError(
+            f"expected {NUM_CLASSES} labels, got {len(labels)}"
+        )
+    return labels
 
 
 def build_pipeline(kind: str) -> Pipeline:
@@ -122,7 +134,8 @@ def search_on_validation(
         pipeline.fit(X_train, y_train)
         score = f1_score(y_val, pipeline.predict(X_val), average="macro")
         print(
-            f"    参数 {params} | val Macro-F1 {score:.4f} | {time.time() - start:.1f}s",
+            f"    params {params} | val Macro-F1 {score:.4f} | "
+            f"{time.time() - start:.1f}s",
             flush=True,
         )
         if score > best_score:
@@ -132,11 +145,31 @@ def search_on_validation(
     return best_score, best_pipeline, best_params
 
 
+def align_probabilities(
+    raw_probabilities: np.ndarray,
+    classes: list[str],
+    labels: list[str],
+) -> np.ndarray:
+    """Reorder estimator probability columns to the shared label order."""
+    aligned = np.zeros((raw_probabilities.shape[0], len(labels)), dtype=np.float64)
+    index = {label: position for position, label in enumerate(labels)}
+    for column, class_name in enumerate(classes):
+        aligned[:, index[class_name]] = raw_probabilities[:, column]
+    return aligned
+
+
 def evaluate(
     pipeline: Pipeline, X: np.ndarray, y: np.ndarray, labels: list[str]
-) -> tuple[np.ndarray, np.ndarray, dict]:
+) -> tuple[np.ndarray, np.ndarray, dict, float]:
+    start = time.perf_counter()
     predictions = pipeline.predict(X)
-    probabilities = pipeline.predict_proba(X)
+    raw_probabilities = pipeline.predict_proba(X)
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
+    probabilities = align_probabilities(
+        raw_probabilities, pipeline.classes_.tolist(), labels
+    )
+    per_sample_latency_ms = elapsed_ms / max(len(y), 1)
+
     metrics = {
         "accuracy": float(accuracy_score(y, predictions)),
         "macro_f1": float(f1_score(y, predictions, average="macro")),
@@ -149,7 +182,7 @@ def evaluate(
             )
         },
     }
-    return predictions, probabilities, metrics
+    return predictions, probabilities, metrics, per_sample_latency_ms
 
 
 def save_confusion(
@@ -161,7 +194,7 @@ def save_confusion(
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError:
-        print("    matplotlib 不可用，跳过混淆矩阵图片", flush=True)
+        print("    matplotlib unavailable, skipping confusion matrix image", flush=True)
         return
 
     matrix = confusion_matrix(y_true, y_pred, labels=labels)
@@ -170,6 +203,35 @@ def save_confusion(
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
+
+
+def write_predictions(
+    path: Path,
+    sample_ids: np.ndarray,
+    y_true: np.ndarray,
+    probabilities: np.ndarray,
+    predictions: np.ndarray,
+    latency_ms: float,
+) -> None:
+    """Write the shared 14-column prediction CSV used by fusion experiments."""
+    with path.open("w", encoding="utf-8-sig", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(PREDICTION_COLUMNS)
+        for sample_id, truth, proba, prediction in zip(
+            sample_ids, y_true, probabilities, predictions
+        ):
+            writer.writerow(
+                [
+                    sample_id,
+                    "test",
+                    truth,
+                    "True",
+                    *[f"{value:.6f}" for value in proba],
+                    prediction,
+                    f"{latency_ms:.3f}",
+                    "1.0",
+                ]
+            )
 
 
 def train_one(
@@ -190,7 +252,7 @@ def train_one(
     if limit > 0:
         train_mask = np.zeros_like(train_mask)
         train_mask[np.flatnonzero(split == "train")[:limit]] = True
-        print(f"    [联调模式] train 仅使用前 {limit} 条", flush=True)
+        print(f"    [smoke] using the first {limit} training rows", flush=True)
 
     X_train, y_train = X[train_mask], y[train_mask]
     X_val, y_val = X[val_mask], y[val_mask]
@@ -198,7 +260,7 @@ def train_one(
     ids_test = data["sample_id"][test_mask]
 
     print(
-        f"\n[{name}] {config['desc']} | 特征 {start}-{stop} ({stop - start} 维) | "
+        f"\n[{name}] {config['desc']} | features {start}-{stop} ({stop - start} dims) | "
         f"train {len(y_train)} / val {len(y_val)} / test {len(y_test)}",
         flush=True,
     )
@@ -207,11 +269,12 @@ def train_one(
         X_train, y_train, X_val, y_val, config["kind"]
     )
 
-    test_predictions, test_probabilities, metrics = evaluate(
+    test_predictions, test_probabilities, metrics, latency_ms = evaluate(
         pipeline, X_test, y_test, labels
     )
     print(
-        f"    test: Acc {metrics['accuracy']:.4f} | Macro-F1 {metrics['macro_f1']:.4f}",
+        f"    test: Acc {metrics['accuracy']:.4f} | "
+        f"Macro-F1 {metrics['macro_f1']:.4f}",
         flush=True,
     )
 
@@ -245,16 +308,14 @@ def train_one(
     save_confusion(
         y_test, test_predictions, labels, RESULTS_DIR / f"acoustic_{name}_confusion.png"
     )
-
-    with (RESULTS_DIR / f"acoustic_{name}_test_predictions.csv").open(
-        "w", encoding="utf-8-sig", newline=""
-    ) as fh:
-        writer = csv.writer(fh)
-        writer.writerow(["sample_id", "true", "pred", "confidence"])
-        for sample_id, truth, pred, proba in zip(
-            ids_test, y_test, test_predictions, test_probabilities
-        ):
-            writer.writerow([sample_id, truth, pred, f"{float(np.max(proba)):.4f}"])
+    write_predictions(
+        RESULTS_DIR / f"acoustic_{name}_test_predictions.csv",
+        ids_test,
+        y_test,
+        test_probabilities,
+        test_predictions,
+        latency_ms,
+    )
 
     return {
         "model": name,
@@ -267,12 +328,14 @@ def train_one(
 def run(models: list[str], limit: int = 0) -> None:
     data = dict(np.load(FEATURES_PATH, allow_pickle=False))
     labels = resolve_labels(data["emotion"])
-    print(f"标签顺序: {labels}", flush=True)
+    print(f"label order: {labels}", flush=True)
 
     summary = [train_one(name, data, labels, limit) for name in models]
 
-    print("\n===== 汇总 =====", flush=True)
-    print(f"{'模型':<12}{'val Macro-F1':>14}{'test Acc':>10}{'test Macro-F1':>15}")
+    print("\n===== summary =====", flush=True)
+    print(
+        f"{'model':<12}{'val Macro-F1':>14}{'test Acc':>10}{'test Macro-F1':>15}"
+    )
     for row in summary:
         print(
             f"{row['model']:<12}{row['val_macro_f1']:>14.4f}"
@@ -281,29 +344,31 @@ def run(models: list[str], limit: int = 0) -> None:
 
 
 def train() -> None:
-    """按文档默认配置训练三组传统模型。"""
+    """Train the three traditional models with the documented defaults."""
     run(["mfcc_svm", "full_svm", "full_rf"])
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="训练传统声学情绪分类模型")
+    parser = argparse.ArgumentParser(
+        description="Train traditional acoustic emotion classifiers"
+    )
     parser.add_argument(
         "--models",
         default="mfcc_svm,full_svm,full_rf",
-        help="逗号分隔: mfcc_svm,full_svm,full_rf",
+        help="comma-separated subset of: mfcc_svm,full_svm,full_rf",
     )
     parser.add_argument(
         "--limit",
         type=int,
         default=0,
-        help="仅取训练集前 N 条做联调，0 表示全部",
+        help="use only the first N training rows for a smoke run; 0 means all",
     )
     args = parser.parse_args()
 
     names = [name.strip() for name in args.models.split(",") if name.strip()]
     unknown = [name for name in names if name not in CONFIGS]
     if unknown:
-        raise SystemExit(f"未知模型: {unknown}，可选: {list(CONFIGS)}")
+        raise SystemExit(f"unknown models: {unknown}; choose from {list(CONFIGS)}")
 
     run(names, limit=args.limit)
 
