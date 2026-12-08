@@ -71,7 +71,7 @@ class StubClient:
         self.calls.append(kwargs)
         if self.error is not None:
             raise self.error
-        return make_completion(self.text)
+        return make_completion(self.text or "")
 
 
 @pytest.fixture

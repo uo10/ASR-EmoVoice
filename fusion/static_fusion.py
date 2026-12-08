@@ -111,7 +111,9 @@ def fuse_emotions(
         acoustic_probabilities = validate_distribution(
             acoustic.probabilities, "acoustic.probabilities"
         )
-        text_probabilities = validate_distribution(text.probabilities, "text.probabilities")
+        text_probabilities = validate_distribution(
+            text.probabilities, "text.probabilities"
+        )
         fused = weight * acoustic_probabilities + (1.0 - weight) * text_probabilities
         # Guard against float drift so the convex combination still satisfies
         # the shared distribution contract.

@@ -48,6 +48,17 @@ def uniform() -> np.ndarray:
     return np.full(NUM_CLASSES, 1.0 / NUM_CLASSES)
 
 
+def fused_vector(result) -> np.ndarray:
+    """Return the fused distribution, asserting it is present.
+
+    ``FusionResult.probabilities`` is typed ``ndarray | None`` because the
+    both-branches-failed case carries no distribution. Tests that expect a
+    distribution narrow the type here instead of repeating the assertion.
+    """
+    assert result.probabilities is not None
+    return result.probabilities
+
+
 # --- exact fixed-weight values --------------------------------------------
 
 
@@ -57,7 +68,7 @@ def test_alpha_zero_returns_text_branch():
 
     fused = fuse_emotions(acoustic, text, alpha=0.0)
 
-    assert np.allclose(fused.probabilities, one_hot("sad"))
+    assert np.allclose(fused_vector(fused), one_hot("sad"))
     assert fused.label == "sad"
     assert fused.acoustic_weight == 0.0
     assert fused.text_weight == 1.0
@@ -69,7 +80,7 @@ def test_alpha_one_returns_acoustic_branch():
 
     fused = fuse_emotions(acoustic, text, alpha=1.0)
 
-    assert np.allclose(fused.probabilities, one_hot("happy"))
+    assert np.allclose(fused_vector(fused), one_hot("happy"))
     assert fused.label == "happy"
     assert fused.acoustic_weight == 1.0
     assert fused.text_weight == 0.0
@@ -82,7 +93,7 @@ def test_alpha_half_is_exact_mean():
     fused = fuse_emotions(acoustic, text, alpha=0.5)
 
     expected = 0.5 * one_hot("happy") + 0.5 * one_hot("sad")
-    assert np.allclose(fused.probabilities, expected)
+    assert np.allclose(fused_vector(fused), expected)
     assert fused.acoustic_weight == 0.5
     assert fused.text_weight == 0.5
 
@@ -93,8 +104,8 @@ def test_default_weight_is_half():
     text = make_result(one_hot("neutral"))
 
     assert np.allclose(
-        fuse_emotions(acoustic, text).probabilities,
-        fuse_emotions(acoustic, text, alpha=0.5).probabilities,
+        fused_vector(fuse_emotions(acoustic, text)),
+        fused_vector(fuse_emotions(acoustic, text, alpha=0.5)),
     )
 
 
@@ -105,9 +116,9 @@ def test_fused_vector_stays_a_valid_distribution(alpha):
 
     fused = fuse_emotions(acoustic, text, alpha=alpha)
 
-    validate_distribution(fused.probabilities)
-    assert fused.probabilities.shape == (NUM_CLASSES,)
-    assert np.isfinite(fused.probabilities).all()
+    validate_distribution(fused_vector(fused))
+    assert fused_vector(fused).shape == (NUM_CLASSES,)
+    assert np.isfinite(fused_vector(fused)).all()
     assert fused.acoustic_weight + fused.text_weight == pytest.approx(1.0)
 
 
@@ -122,14 +133,14 @@ def test_identical_branches_return_same_distribution():
         make_result(distribution), make_result(distribution), alpha=0.3
     )
 
-    assert np.allclose(fused.probabilities, distribution)
+    assert np.allclose(fused_vector(fused), distribution)
     assert fused.label == DATASET_LABELS[int(np.argmax(distribution))]
 
 
 def test_uniform_branches_stay_uniform():
     fused = fuse_emotions(make_result(uniform()), make_result(uniform()), alpha=0.7)
 
-    assert np.allclose(fused.probabilities, uniform())
+    assert np.allclose(fused_vector(fused), uniform())
     assert fused.confidence == pytest.approx(1.0 / NUM_CLASSES)
 
 
@@ -153,8 +164,8 @@ def test_label_matches_argmax_of_fused_vector():
 
     fused = fuse_emotions(acoustic, text, alpha=0.8)
 
-    assert fused.label == DATASET_LABELS[int(np.argmax(fused.probabilities))]
-    assert fused.confidence == pytest.approx(float(np.max(fused.probabilities)))
+    assert fused.label == DATASET_LABELS[int(np.argmax(fused_vector(fused)))]
+    assert fused.confidence == pytest.approx(float(np.max(fused_vector(fused))))
 
 
 def test_all_seven_labels_reachable_through_fusion():
@@ -174,7 +185,7 @@ def test_missing_text_uses_acoustic_only():
 
     fused = fuse_emotions(acoustic, text, alpha=0.5)
 
-    assert np.allclose(fused.probabilities, one_hot("happy"))
+    assert np.allclose(fused_vector(fused), one_hot("happy"))
     assert fused.label == "happy"
     assert fused.acoustic_weight == 1.0
     assert fused.text_weight == 0.0
@@ -187,7 +198,7 @@ def test_missing_acoustic_uses_text_only():
 
     fused = fuse_emotions(acoustic, text, alpha=0.5)
 
-    assert np.allclose(fused.probabilities, one_hot("sad"))
+    assert np.allclose(fused_vector(fused), one_hot("sad"))
     assert fused.label == "sad"
     assert fused.acoustic_weight == 0.0
     assert fused.text_weight == 1.0
@@ -226,8 +237,10 @@ def test_both_missing_does_not_fabricate_uniform_distribution():
         make_result(None, available=False), make_result(None, available=False)
     )
 
+    # No distribution at all, rather than a uniform placeholder that would look
+    # like a real prediction downstream.
     assert fused.probabilities is None
-    assert not np.array_equal(fused.probabilities, uniform())
+    assert fused.is_uncertain is True
 
 
 # --- invalid inputs --------------------------------------------------------
@@ -294,7 +307,7 @@ def test_no_nan_or_inf_in_output_for_extreme_distributions():
 
     fused = fuse_emotions(make_result(near_one), make_result(uniform()), alpha=0.5)
 
-    assert np.isfinite(fused.probabilities).all()
+    assert np.isfinite(fused_vector(fused)).all()
     assert np.isfinite(fused.confidence)
 
 
