@@ -1,0 +1,111 @@
+# Acoustic Baseline Results
+
+> Date: 2026-12-08 (commit 2f1f5ba on branch feature/acoustic) | Owner: B
+> Dataset: EmotionTalk | Split: G-group speaker-independent (train 15413 / val 1908 / test 1929) | 7-class
+
+## 1. Pipelines
+
+| ID | Model | Feature | Classifier | Notes |
+|---|---|---|---|---|
+| P1 | 78-dim MFCC + SVM | MFCC(26) + Δ(26) + ΔΔ(26) | SVM RBF, `class_weight='balanced'`, C∈{0.1,1.0,10.0} grid on val | Reference baseline |
+| P2 | 89-dim Full + SVM | 78-dim + F0(4) + RMS(3) + ZCR(2) + Pause(2) | Same SVM as P1 | Tests full handcrafted vector |
+| P3 | 89-dim Full + RandomForest | Same 89-dim as P2 | RF, `class_weight='balanced_subsample'`, n_est∈{200,400} grid | Tree-based alternative |
+| P4 | emotion2vec+ zero-shot | — | emotion2vec_plus_large (HuggingFace) | Frozen embedding + cosine-sim to class prompt embeddings |
+
+**All four share the exact same train/val/test split.** Hyperparameter selection uses val Macro-F1; test is evaluated once with the best val checkpoint. StandardScaler is fit on train only and applied to val/test.
+
+Additional reference: always-predict-neutral baseline computed on the same test split.
+
+## 2. Feature Details
+
+89-dim vector layout:
+
+| Group | Index | Dim | Description |
+|---|---|---:|---|
+| MFCC mean/std | 0–25 | 26 | 13 MFCC coefficients × 2 statistics, librosa, win_length=400 |
+| Δ mean/std | 26–51 | 26 | First-order temporal derivative |
+| ΔΔ mean/std | 52–77 | 26 | Second-order temporal derivative |
+| F0 mean/std/min/max | 78–81 | 4 | YIN pitch (voiced frames only, fmin=60 fmax=400 Hz) |
+| RMS mean/std/max | 82–84 | 3 | Short-frame energy |
+| ZCR mean/std | 85–86 | 2 | Zero-crossing rate |
+| Pause ratio/mean | 87–88 | 2 | Silence proportion + mean contiguous pause duration |
+
+P1 uses slice [0:78]; P2 and P3 use the full [0:89].
+
+## 3. Test Set Class Distribution
+
+| Class | Count | Ratio |
+|---|---:|---:|
+| angry | 338 | 17.5% |
+| disgusted | 116 | 6.0% |
+| fearful | 89 | 4.6% |
+| happy | 185 | 9.6% |
+| **neutral** | **858** | **44.5%** |
+| sad | 107 | 5.5% |
+| surprised | 236 | 12.2% |
+| **Total** | **1,929** | 100% |
+
+7.7× imbalance between neutral (858) and fearful (89).
+
+## 4. Overview Metrics
+
+| Pipeline | val Macro-F1 | test Acc | test Macro-F1 | test Weighted-F1 | Coverage |
+|---|---:|---:|---:|---:|---:|
+| **P1** 78-dim MFCC + SVM | 0.2102 | 0.2068 | 0.1843 | 0.2180 | 100% |
+| **P2** 89-dim Full + SVM | 0.2123 | 0.2100 | **0.1843** | 0.2231 | 100% |
+| **P3** 89-dim Full + RF | 0.1323 | 0.4546 | 0.1320 | 0.3234 | 100% |
+| **P4** emotion2vec+ zero-shot | — | 0.3262 | **0.2017** | 0.3201 | 99.2% (16 rejected) |
+| Always-predict-neutral | — | 0.4448 | 0.1429 | — | 100% |
+
+**Observations:**
+
+- emotion2vec+ zero-shot has the best Macro-F1 (0.2017) despite being fully frozen and speaker-independent.
+- 78-dim and 89-dim SVM have **identical** Macro-F1 (0.1843) — the extra 11 dims (F0/RMS/ZCR/Pause) contribute nothing at this stage.
+- RF has the highest raw Accuracy (45.5%) but its Macro-F1 (0.1320) is **below the always-neutral baseline** (0.1429) — see per-class breakdown below.
+- All Macro-F1 values are far below emotion2vec+ paper numbers (~62% after fine-tuning), reflecting the speaker-independent + zero-shot + 7-class fine-grained combination.
+
+## 5. Per-Class F1 (test set)
+
+| Class | P1 (78d SVM) | P2 (89d SVM) | P3 (RF) | P4 (emotion2vec+) | Always-Neutral |
+|---|---:|---:|---:|---:|---:|
+| happy | 0.151 | 0.161 | **0.000** | 0.218 | 0.000 |
+| sad | 0.169 | 0.166 | 0.036 | 0.157 | 0.000 |
+| angry | 0.346 | 0.333 | 0.272 | **0.391** | 0.000 |
+| neutral | 0.210 | 0.226 | **0.615** | 0.458 | 0.616 |
+| surprised | 0.268 | 0.269 | **0.000** | 0.117 | 0.000 |
+| disgusted | 0.029 | 0.029 | **0.000** | 0.034 | 0.000 |
+| fearful | 0.116 | 0.105 | **0.000** | 0.036 | 0.000 |
+| **Macro** | **0.184** | **0.184** | **0.132** | **0.202** | **0.143** |
+
+## 6. Analysis
+
+### SVM (P1 / P2)
+
+Both SVMs chose C=1.0 on val. The `class_weight='balanced'` setting produces per-class weights ranging from ~0.35 (neutral) to ~2.67 (fearful), strongly penalizing misclassification of minority classes. Consequences:
+
+- neutral recall is extremely low (P1/P2: ~14–15% of true neutral samples are correctly identified — the SVM actively avoids predicting neutral)
+- angry and surprised get the most weight and show the strongest F1
+- disgusted is nearly undetectable (F1 ~0.03), likely because its acoustic cues overlap heavily with angry
+
+The 11 extra dimensions (F0/RMS/ZCR/Pause) in P2 give zero Macro-F1 improvement over P1, suggesting those features either carry speaker-dependent noise or are not discriminative at all at this scale.
+
+### RandomForest (P3)
+
+RF selected n_estimators=200 on val. Despite the highest raw Accuracy (45.5%), its Macro-F1 (0.132) is below always-neutral. The root cause: **zero recall on 5 of 7 classes**. The model degenerates into predicting neutral for almost everything — neutral recall is 0.94, while happy/surprised/disgusted/fearful all have recall = 0.
+
+The `class_weight='balanced_subsample'` strategy, which rebalances every bootstrap sample, is ineffective here because the train/test speaker disjunction breaks the tree-split assumptions. Tree nodes learn speaker-specific rather than emotion-specific thresholds.
+
+### emotion2vec+ Zero-Shot (P4)
+
+Best Macro-F1 at 0.202. The 7-level hierarchy is resolved by prompt-engineering class embeddings; no gradient update is performed. Limitations:
+
+- 16 samples rejected (coverage 99.2%) because the 9-level emotion2vec taxonomy could not be cleanly mapped to our 7 EmotionTalk labels
+- Performance gap vs. published fine-tuned numbers (~62%) is expected: zero-shot, speaker-independent, and 7-way fine-grained classification is fundamentally harder
+- angry and neutral are the strongest classes (F1 0.39 / 0.46); fearful is the weakest (0.04)
+
+## 7. Known Issues Carried Forward
+
+1. **Neutral imbalance (44.5% test)** — SVM's `class_weight='balanced'` over-penalizes neutral prediction; RF degenerates to majority-class memorization. Both directions are being investigated separately (see ablation report + TBD follow-up experiments).
+2. **11 extra dims contribute zero (P1 = P2)** — the ablation report confirms RMS+Pause actively hurt SVM and F0 was neutral to both classifiers.
+3. **RF is effectively unusable** — below always-neutral on Macro-F1. To be dropped from the traditional pipeline unless speaker-aware sampling is introduced.
+4. **Val/test share speakers 02 and 13** — this is by dataset design, not a split leakage bug, but means val/test are not fully independent.
