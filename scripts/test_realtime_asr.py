@@ -1,4 +1,4 @@
-"""手动测试麦克风录音、VAD 断句和本地 Qwen3-ASR 转写。"""
+"""手动测试麦克风录音、断句转写和可选的语义情绪预测。"""
 
 import argparse
 import signal
@@ -12,7 +12,9 @@ def main() -> int:
     from audio.vad import DEFAULT_VAD_DIR, FsmnSpeechSegmenter
     from core.schemas import ASRResult, AudioSample
     from interaction.live_asr import transcribe_microphone
+    from semantic.macbert import MacBERTEmotion
     from semantic.qwen_asr import DEFAULT_MODEL_DIR, QwenASR
+    from semantic.text_emotion import predict_text
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -21,7 +23,10 @@ def main() -> int:
     parser.add_argument(
         "--vad-dir", type=Path, default=DEFAULT_VAD_DIR, help="FSMN-VAD 模型目录"
     )
-    parser.add_argument("--device", help="ASR 推理设备，例如 cuda:0 或 cpu，默认自动选择")
+    parser.add_argument(
+        "--emotion-model-dir", type=Path, help="指定单句 MacBERT 检查点以显示语义情绪"
+    )
+    parser.add_argument("--device", help="推理设备，例如 cuda:0 或 cpu，默认自动选择")
     parser.add_argument("--input-device", type=int, help="麦克风设备编号，默认使用系统输入设备")
     parser.add_argument("--list-devices", action="store_true", help="列出录音设备并退出")
     args = parser.parse_args()
@@ -35,10 +40,20 @@ def main() -> int:
         return 0
 
     stop = Event()
+    emotion_backend = None
 
     def print_transcript(_audio: AudioSample, result: ASRResult) -> None:
         if result.available:
             print(result.text, flush=True)
+            if emotion_backend is not None:
+                emotion = predict_text(result.text, backend=emotion_backend)
+                if emotion.available:
+                    print(
+                        f"语义情绪 {emotion.label}  置信度 {emotion.confidence:.1%}  "
+                        f"{emotion.latency_ms:.1f} ms",
+                        file=sys.stderr,
+                        flush=True,
+                    )
 
     def ready(device_name: str) -> None:
         print(f"正在监听 {device_name}。请说话，按 Ctrl+C 结束。", file=sys.stderr, flush=True)
@@ -51,6 +66,10 @@ def main() -> int:
         with redirect_stdout(sys.stderr):
             segmenter = FsmnSpeechSegmenter.from_directory(args.vad_dir)
             backend = QwenASR(args.model_dir, device=args.device)
+            if args.emotion_model_dir is not None:
+                emotion_backend = MacBERTEmotion(
+                    args.emotion_model_dir, device=args.device
+                )
         previous = signal.signal(signal.SIGINT, request_stop)
         try:
             transcribe_microphone(
