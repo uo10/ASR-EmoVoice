@@ -1,0 +1,118 @@
+{
+  "draws": 10000,
+  "bootstrap_seed": 20261211,
+  "dialogues": 84,
+  "dialogues_by_group": {
+    "G00003": 32,
+    "G00015": 52
+  },
+  "resampling": "paired dialogues within held-out group, same draw across models and fixed seeds",
+  "uncertainty_scope": "test-dialogue sampling conditional on these trained seeds and two held-out groups; excludes training-seed and unseen-group uncertainty",
+  "comparisons": {
+    "base_tuned_minus_bert_original": {
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "mean_difference": {
+        "accuracy": 0.008985657508208048,
+        "macro_f1": 0.007055069294877148
+      },
+      "ci95": {
+        "accuracy": [
+          -0.003954866260229589,
+          0.021936405183646743
+        ],
+        "macro_f1": [
+          -0.010675715057391292,
+          0.025430934522169314
+        ]
+      }
+    },
+    "large_original_minus_bert_original": {
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "mean_difference": {
+        "accuracy": 0.020390530499395192,
+        "macro_f1": 0.012068191685672377
+      },
+      "ci95": {
+        "accuracy": [
+          0.007055375039611035,
+          0.033696752262988065
+        ],
+        "macro_f1": [
+          -0.004426732115549853,
+          0.02995992951777835
+        ]
+      }
+    },
+    "large_tuned_minus_bert_original": {
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "mean_difference": {
+        "accuracy": 0.018662519440124425,
+        "macro_f1": 0.012009081168309418
+      },
+      "ci95": {
+        "accuracy": [
+          0.005050377641194993,
+          0.032453317700191074
+        ],
+        "macro_f1": [
+          -0.007338658656042708,
+          0.03259346006049619
+        ]
+      }
+    },
+    "large_tuned_minus_large_original": {
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "mean_difference": {
+        "accuracy": -0.0017280110592707658,
+        "macro_f1": -5.9110517362959136e-05
+      },
+      "ci95": {
+        "accuracy": [
+          -0.010666800066700007,
+          0.00766871165644173
+        ],
+        "macro_f1": [
+          -0.01066362209377857,
+          0.011505191790532414
+        ]
+      }
+    },
+    "large_tuned_minus_base_tuned": {
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "mean_difference": {
+        "accuracy": 0.009676861931916378,
+        "macro_f1": 0.00495401187343227
+      },
+      "ci95": {
+        "accuracy": [
+          -0.004044949309030675,
+          0.02348412311673064
+        ],
+        "macro_f1": [
+          -0.011850908920720923,
+          0.021693042787167386
+        ]
+      }
+    }
+  }
+}

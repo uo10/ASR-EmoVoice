@@ -1,0 +1,443 @@
+{
+  "metric_units": "Accuracy and macro-F1 are fractions in [0, 1].",
+  "cohorts": {
+    "bert_original__macro_f1": {
+      "n_seeds": 3,
+      "validation": {
+        "accuracy": {
+          "mean": 0.5185185185185186,
+          "sample_sd": 0.006759448679997581
+        },
+        "macro_f1": {
+          "mean": 0.4232440052766784,
+          "sample_sd": 0.012697298722181253
+        }
+      },
+      "test": {
+        "accuracy": {
+          "mean": 0.4707102125453602,
+          "sample_sd": 0.004519335348409195
+        },
+        "macro_f1": {
+          "mean": 0.3630805219852058,
+          "sample_sd": 0.008139649595053207
+        }
+      },
+      "runs": [
+        {
+          "id": "bert_original_s42",
+          "seed": 42,
+          "learning_rate": 2e-05,
+          "selected_epoch": 3.0,
+          "validation": {
+            "accuracy": 0.5204402515723271,
+            "macro_f1": 0.4211364490292287
+          },
+          "test": {
+            "accuracy": 0.46863659927423534,
+            "macro_f1": 0.3637201952275305
+          }
+        },
+        {
+          "id": "bert_original_s43",
+          "seed": 43,
+          "learning_rate": 2e-05,
+          "selected_epoch": 4.0,
+          "validation": {
+            "accuracy": 0.5110062893081762,
+            "macro_f1": 0.411732352654178
+          },
+          "test": {
+            "accuracy": 0.4675997926386729,
+            "macro_f1": 0.3546399089764349
+          }
+        },
+        {
+          "id": "bert_original_s44",
+          "seed": 44,
+          "learning_rate": 2e-05,
+          "selected_epoch": 3.0,
+          "validation": {
+            "accuracy": 0.5241090146750524,
+            "macro_f1": 0.4368632141466285
+          },
+          "test": {
+            "accuracy": 0.4758942457231726,
+            "macro_f1": 0.37088146175165193
+          }
+        }
+      ]
+    },
+    "large_original__macro_f1": {
+      "n_seeds": 3,
+      "validation": {
+        "accuracy": {
+          "mean": 0.532669461914745,
+          "sample_sd": 0.018044376427219216
+        },
+        "macro_f1": {
+          "mean": 0.4292599803800073,
+          "sample_sd": 0.009206549783108297
+        }
+      },
+      "test": {
+        "accuracy": {
+          "mean": 0.49110074304475543,
+          "sample_sd": 0.013035893701428884
+        },
+        "macro_f1": {
+          "mean": 0.37514871367087815,
+          "sample_sd": 0.0012873528361187394
+        }
+      },
+      "runs": [
+        {
+          "id": "large_original_s42",
+          "seed": 42,
+          "learning_rate": 1e-05,
+          "selected_epoch": 4.0,
+          "validation": {
+            "accuracy": 0.5183438155136268,
+            "macro_f1": 0.4191589905052201
+          },
+          "test": {
+            "accuracy": 0.4815966822187662,
+            "macro_f1": 0.3759475891121305
+          }
+        },
+        {
+          "id": "macbert-large-s43-lr1e-05-epoch__macro_f1",
+          "seed": 43,
+          "learning_rate": 1e-05,
+          "selected_epoch": 2.0,
+          "validation": {
+            "accuracy": 0.5529350104821803,
+            "macro_f1": 0.4371806776745416
+          },
+          "test": {
+            "accuracy": 0.5059616381544841,
+            "macro_f1": 0.3736636305907142
+          }
+        },
+        {
+          "id": "macbert-large-s44-lr1e-05-epoch__macro_f1",
+          "seed": 44,
+          "learning_rate": 1e-05,
+          "selected_epoch": 3.0,
+          "validation": {
+            "accuracy": 0.5267295597484277,
+            "macro_f1": 0.4314402729602603
+          },
+          "test": {
+            "accuracy": 0.4857439087610161,
+            "macro_f1": 0.37583492130978974
+          }
+        }
+      ]
+    },
+    "base_tuned__macro_f1": {
+      "n_seeds": 3,
+      "validation": {
+        "accuracy": {
+          "mean": 0.5263801537386443,
+          "sample_sd": 0.004070992382156224
+        },
+        "macro_f1": {
+          "mean": 0.4256149892712629,
+          "sample_sd": 0.005726288506433048
+        }
+      },
+      "test": {
+        "accuracy": {
+          "mean": 0.4796958700535683,
+          "sample_sd": 0.00839642689701492
+        },
+        "macro_f1": {
+          "mean": 0.37013559128008294,
+          "sample_sd": 0.010795744682521232
+        }
+      },
+      "runs": [
+        {
+          "id": "macbert-s42-lr1.5e-05-half-epoch__macro_f1",
+          "seed": 42,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 3.500259470679813,
+          "validation": {
+            "accuracy": 0.5251572327044025,
+            "macro_f1": 0.41984049208388324
+          },
+          "test": {
+            "accuracy": 0.4753758424053914,
+            "macro_f1": 0.3591741720199237
+          }
+        },
+        {
+          "id": "macbert-s43-lr1.5e-05-half-epoch__macro_f1",
+          "seed": 43,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 4.0,
+          "validation": {
+            "accuracy": 0.5230607966457023,
+            "macro_f1": 0.42571265604438985
+          },
+          "test": {
+            "accuracy": 0.47433903576982894,
+            "macro_f1": 0.37047494222763094
+          }
+        },
+        {
+          "id": "macbert-s44-lr1.5e-05-half-epoch__macro_f1",
+          "seed": 44,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 4.0,
+          "validation": {
+            "accuracy": 0.5309224318658281,
+            "macro_f1": 0.4312918196855157
+          },
+          "test": {
+            "accuracy": 0.4893727319854847,
+            "macro_f1": 0.38075765959269414
+          }
+        }
+      ]
+    },
+    "base_tuned__accuracy": {
+      "n_seeds": 3,
+      "validation": {
+        "accuracy": {
+          "mean": 0.543151642208246,
+          "sample_sd": 0.009321678247347327
+        },
+        "macro_f1": {
+          "mean": 0.4107495399735497,
+          "sample_sd": 0.008462277038347923
+        }
+      },
+      "test": {
+        "accuracy": {
+          "mean": 0.4891999308795576,
+          "sample_sd": 0.004816782396670592
+        },
+        "macro_f1": {
+          "mean": 0.3405842723498153,
+          "sample_sd": 0.012099055913541663
+        }
+      },
+      "runs": [
+        {
+          "id": "macbert-s42-lr1.5e-05-half-epoch__accuracy",
+          "seed": 42,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 2.500259470679813,
+          "validation": {
+            "accuracy": 0.5330188679245284,
+            "macro_f1": 0.4174877165208816
+          },
+          "test": {
+            "accuracy": 0.48522550544323484,
+            "macro_f1": 0.3461627349854576
+          }
+        },
+        {
+          "id": "macbert-s43-lr1.5e-05-half-epoch__accuracy",
+          "seed": 43,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 1.5002594706798131,
+          "validation": {
+            "accuracy": 0.5450733752620545,
+            "macro_f1": 0.40125200448329695
+          },
+          "test": {
+            "accuracy": 0.487817522032141,
+            "macro_f1": 0.3267023533519923
+          }
+        },
+        {
+          "id": "macbert-s44-lr1.5e-05-half-epoch__accuracy",
+          "seed": 44,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 2.0,
+          "validation": {
+            "accuracy": 0.5513626834381551,
+            "macro_f1": 0.4135088989164704
+          },
+          "test": {
+            "accuracy": 0.49455676516329705,
+            "macro_f1": 0.348887728711996
+          }
+        }
+      ]
+    },
+    "large_tuned__macro_f1": {
+      "n_seeds": 3,
+      "validation": {
+        "accuracy": {
+          "mean": 0.5307477288609364,
+          "sample_sd": 0.017860765784950498
+        },
+        "macro_f1": {
+          "mean": 0.4282071187320767,
+          "sample_sd": 0.006240085577011852
+        }
+      },
+      "test": {
+        "accuracy": {
+          "mean": 0.48937273198548475,
+          "sample_sd": 0.01261329710792788
+        },
+        "macro_f1": {
+          "mean": 0.37508960315351514,
+          "sample_sd": 0.008973344973860738
+        }
+      },
+      "runs": [
+        {
+          "id": "macbert-large-s42-lr1.5e-05-half-epoch__macro_f1",
+          "seed": 42,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 4.0,
+          "validation": {
+            "accuracy": 0.5136268343815513,
+            "macro_f1": 0.4240082281019548
+          },
+          "test": {
+            "accuracy": 0.481078278900985,
+            "macro_f1": 0.38048252973106
+          }
+        },
+        {
+          "id": "macbert-large-s43-lr1.5e-05-half-epoch__macro_f1",
+          "seed": 43,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 2.0,
+          "validation": {
+            "accuracy": 0.549266247379455,
+            "macro_f1": 0.42523550339717126
+          },
+          "test": {
+            "accuracy": 0.5038880248833593,
+            "macro_f1": 0.36473101370963285
+          }
+        },
+        {
+          "id": "macbert-large-s44-lr1.5e-05-half-epoch__macro_f1",
+          "seed": 44,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 3.0,
+          "validation": {
+            "accuracy": 0.5293501048218029,
+            "macro_f1": 0.435377624697104
+          },
+          "test": {
+            "accuracy": 0.4831518921721099,
+            "macro_f1": 0.38005526601985273
+          }
+        }
+      ]
+    },
+    "large_tuned__accuracy": {
+      "n_seeds": 3,
+      "validation": {
+        "accuracy": {
+          "mean": 0.5435010482180294,
+          "sample_sd": 0.005521831107365192
+        },
+        "macro_f1": {
+          "mean": 0.4029254263889129,
+          "sample_sd": 0.02432026831813797
+        }
+      },
+      "test": {
+        "accuracy": {
+          "mean": 0.5019872127181614,
+          "sample_sd": 0.0037502219481960553
+        },
+        "macro_f1": {
+          "mean": 0.3481705052860348,
+          "sample_sd": 0.02206347832516091
+        }
+      },
+      "runs": [
+        {
+          "id": "macbert-large-s42-lr1.5e-05-half-epoch__accuracy",
+          "seed": 42,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 2.0,
+          "validation": {
+            "accuracy": 0.5382599580712788,
+            "macro_f1": 0.406540993795863
+          },
+          "test": {
+            "accuracy": 0.4976671850699845,
+            "macro_f1": 0.35665656391781597
+          }
+        },
+        {
+          "id": "macbert-large-s43-lr1.5e-05-half-epoch__accuracy",
+          "seed": 43,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 2.0,
+          "validation": {
+            "accuracy": 0.549266247379455,
+            "macro_f1": 0.42523550339717126
+          },
+          "test": {
+            "accuracy": 0.5038880248833593,
+            "macro_f1": 0.36473101370963285
+          }
+        },
+        {
+          "id": "macbert-large-s44-lr1.5e-05-half-epoch__accuracy",
+          "seed": 44,
+          "learning_rate": 1.5e-05,
+          "selected_epoch": 1.0,
+          "validation": {
+            "accuracy": 0.5429769392033543,
+            "macro_f1": 0.3769997819737044
+          },
+          "test": {
+            "accuracy": 0.5044064282011405,
+            "macro_f1": 0.3231239382306557
+          }
+        }
+      ]
+    }
+  },
+  "latency": {
+    "device": "NVIDIA GeForce RTX 4070 SUPER",
+    "torch": "2.11.0+cu128",
+    "transformers": "4.57.6",
+    "batch_size": 1,
+    "dtype": "FP32 weights with BF16 autocast",
+    "scope": "clean text -> tokenization -> CPU-to-GPU -> forward -> argmax -> CPU scalar; CUDA synchronized at boundaries; excludes model load, ASR, text cleaning and UI",
+    "rounds": 3,
+    "samples_per_round": 1929,
+    "models": {
+      "bert": {
+        "seed": 42,
+        "weight_mib": 390.16305923461914,
+        "p50_ms": 6.8331,
+        "p95_ms": 8.861349999999998
+      },
+      "macbert-base": {
+        "seed": 42,
+        "weight_mib": 390.16305923461914,
+        "p50_ms": 6.8951,
+        "p95_ms": 9.120769999999998
+      },
+      "macbert-large": {
+        "seed": 42,
+        "weight_mib": 1241.8416938781738,
+        "p50_ms": 12.9332,
+        "p95_ms": 15.846639999999997
+      }
+    }
+  },
+  "export_verification": {
+    "completed_utc": "2026-12-11T09:26:51.027387+00:00",
+    "evaluated_exports": 28,
+    "all_reload_checks_passed": true,
+    "dataset_sha256": "83b5c93b2f9af0b6e20fbed2cce4ce6025fc8853eb95894c6f9bf688cb435a28"
+  }
+}
