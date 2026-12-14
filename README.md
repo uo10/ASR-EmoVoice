@@ -2,7 +2,7 @@
 
 ASR-EmoVoice is a course project for Mandarin emotion-aware voice interaction. It combines acoustic cues, such as pitch, energy, and pauses, with the meaning of an automatic speech recognition (ASR) transcript. The planned system uses both signals to adapt a spoken reply and shows where the two emotion predictions agree or diverge.
 
-**Project status.** The scaffold defines shared interfaces and development entry points. Model inference, training, fusion, the interface, and external service integration are pending. `app.py` prints a scaffold status message.
+**Project status.** The pipeline can synthesize dialogue replies locally with Kokoro. The web interface is still pending and `app.py` prints a scaffold status message.
 
 ## Processing flow
 
@@ -52,6 +52,35 @@ python app.py
 `requirements.txt` lists initial dependencies. Install compatible versions of PyTorch, torchaudio, and FunASR for your CPU or GPU when developing the model integrations.
 
 Use [`config.yaml`](config.yaml) for shared settings. For optional online services, copy [`.env.example`](.env.example) to a local `.env` and configure your own provider credentials there. Keep credentials, model weights, audio recordings, datasets, and generated results out of Git. `data/metadata.csv` provides the column headers for a manifest. Save populated manifests under `data/processed/` for local use.
+
+## Offline reply synthesis
+
+Run these commands from the repository root after installing the dependencies.
+
+```console
+python scripts/download_kokoro.py
+python -c "from interaction.tts import synthesize; print(synthesize('你好，今天过得怎么样？'))"
+```
+
+The first command downloads and verifies the Kokoro v1.1 INT8 bundle. The second
+prints the path of a playable mono PCM WAV. No LLM key or GPU is required.
+The CPU engine loads on first use and is shared across turns.
+
+`process_audio()` passes the completed LLM or fallback reply to `synthesize()`.
+Read `result.audio_path` for playback. If synthesis fails, this field is
+`None` and `result.reply` still contains the text. The caller should remove
+the temporary WAV after playback or when clearing the session.
+
+Set these environment variables in the launching process to override defaults.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `EMOVOICE_TTS_MODEL_DIR` | `models/kokoro-int8-multi-lang-v1_1` | Extracted model directory |
+| `EMOVOICE_TTS_SPEAKER_ID` | `3` | [Speaker ID](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html), for example 3 or 58 for Mandarin |
+
+For slower speech use `synthesize(reply, rate="-10%")`. Supported rates range
+from `-50%` to `+100%`. Keep `pitch` at its default `+0Hz` because this
+backend has no independent pitch control.
 
 ## Repository layout
 

@@ -62,8 +62,18 @@ class MacBERTEmotion:
         self._model = model.to(self._device).eval()
 
     def score(self, text: str) -> dict[str, float]:
+        return self.score_batch([text])[0]
+
+    def score_batch(self, texts: list[str]) -> list[dict[str, float]]:
+        """Run one dynamically padded batch in checkpoint label order."""
+        if not texts:
+            return []
         inputs = self._tokenizer(
-            text, truncation=True, max_length=MAX_INPUT_TOKENS, return_tensors="pt"
+            texts,
+            padding=True,
+            truncation=True,
+            max_length=MAX_INPUT_TOKENS,
+            return_tensors="pt",
         ).to(self._device)
         torch = self._torch
         with (
@@ -72,6 +82,6 @@ class MacBERTEmotion:
                 self._device.type, dtype=torch.bfloat16, enabled=self._use_bf16
             ),
         ):
-            logits = self._model(**inputs).logits[0]
-            probabilities = logits.float().softmax(dim=0).tolist()
-        return dict(zip(self._labels, probabilities, strict=True))
+            logits = self._model(**inputs).logits
+            probabilities = logits.float().softmax(dim=-1).tolist()
+        return [dict(zip(self._labels, row, strict=True)) for row in probabilities]
