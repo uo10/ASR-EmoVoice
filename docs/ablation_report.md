@@ -13,9 +13,9 @@ Baseline results on EmotionTalk 7-class SER were poor across all four pipelines:
 | 89-dim full + SVM | 21.00% | 18.43% |
 | 89-dim full + RandomForest | 45.46% | 13.20% |
 | emotion2vec+ zero-shot | 32.62% | 20.17% |
-| Always-predict-neutral | 44.48% | 14.29% |
+| Always-predict-neutral | 44.48% | 8.80% |
 
-A prior diagnostic found a systematic distribution shift between train and test on RMS (+19%) and pause (+28%) features, and a 7.7× class imbalance (neutral 41.1% vs fearful 5.3%). The present ablation isolates which feature groups actually help versus which inject speaker/environment noise.
+A prior diagnostic found a systematic distribution shift between train and test on RMS (+19%) and pause (+28%) features, and a 7.7× class imbalance on the train split (neutral 41.1% vs fearful 5.3%; the test split is 9.6×, 44.5% vs 4.6%). The present ablation isolates which feature groups actually help versus which inject speaker/environment noise.
 
 ## 2. Feature Groups
 
@@ -96,7 +96,7 @@ All experiments reuse the **same fixed split** (train 15413 / val 1908 / test 19
 
 ## 5. RandomForest Results (Model Diagnostics)
 
-RF's Macro-F1 is **below the always-neutral baseline (0.1429)** in every configuration. The model has effectively degenerated into a neutral-memorizer on this speaker-independent 7-class task.
+RF's Macro-F1 (0.127–0.135) clears the always-neutral floor (0.0880) by only +0.04, and it does so while leaving 3–4 of 7 classes at zero recall. The model has effectively degenerated into a neutral-memorizer on this speaker-independent 7-class task.
 
 ### 5.1 Overview
 
@@ -107,7 +107,7 @@ RF's Macro-F1 is **below the always-neutral baseline (0.1429)** in every configu
 | **C** | 85 | — | f0 | 400 | 0.1403 | 0.4541 | **0.1296** |
 | **D** | 89 | ✓ | — | 400 | 0.1408 | 0.4531 | 0.1267 |
 | **E** | 84 | ✓ | rms,pause | 200 | 0.1402 | 0.4562 | 0.1345 |
-| Always-neutral | — | — | — | — | — | **0.4448** | **0.1429** |
+| Always-neutral | — | — | — | — | — | **0.4448** | **0.0880** |
 
 ### 5.2 Per-Class Recall — The Collapse
 
@@ -121,7 +121,7 @@ RF's Macro-F1 is **below the always-neutral baseline (0.1429)** in every configu
 | disgusted | **0.0000** | **0.0000** | **0.0000** | **0.0000** | **0.0000** |
 | fearful | **0.0000** | **0.0000** | **0.0000** | **0.0000** | **0.0000** |
 
-Five of seven classes have **zero recall**. Only angry is picked up at all (≤ 21%), and neutral is blindly predicted 94% of the time.
+Four of seven classes have **zero recall** in configuration A (happy, surprised, disgusted, fearful). Only angry is picked up at a useful rate (≤ 21%), and neutral is blindly predicted 94% of the time.
 
 **RF conclusion: discard.** Tree-based models with `class_weight="balanced_subsample"` do not generalize across speakers on this dataset. The split's train/test speaker disjunction breaks the bootstrap sampling strategy.
 
@@ -136,9 +136,11 @@ F0 has exactly zero effect on RF (Macro-F1 identical 0.1296 with and without it)
 | Dims | 89 | 84 | 89 | 89 | 84 | — |
 | Speaker center | — | — | ✓ | — | — | — |
 | Best test Acc | 0.2100 | **0.2846** | 0.2141 | 0.4510 | 0.4562 | 0.4448 |
-| Best Macro-F1 | 0.1843 | **0.1952** | 0.1907 | 0.1296 | 0.1345 | 0.1429 |
-| Classes with recall > 0 | 7 | 7 | 7 | 2 | 3 | 1 |
-| Macro-F1 beats always-neutral? | ✓ | ✓ | ✓ | ✗ | ✗ | — |
+| Best Macro-F1 | 0.1843 | **0.1952** | 0.1907 | 0.1296 | 0.1345 | 0.0880 |
+| Classes with recall > 0 | 7 | 7 | 7 | 3 | 4 | 1 |
+| Macro-F1 above floor | +0.0963 | **+0.1072** | +0.1027 | +0.0416 | +0.0465 | 0 |
+
+Read against the true floor, SVM's 0.1843–0.1952 is 2.1–2.2× the majority-class baseline, whereas RF buys its +0.04 with 3–4 dead classes — only the SVM row justifies further work.
 
 ## 7. Conclusions and Actions
 
@@ -147,7 +149,7 @@ F0 has exactly zero effect on RF (Macro-F1 identical 0.1296 with and without it)
 1. **RMS (3 dims) + Pause (2 dims) inject speaker/environment noise** — removing them is the single most impactful change, raising SVM test Acc by +7.5 pp and Macro-F1 by +5.9%.
 2. **Speaker centering is inferior to outright deletion** — it partially mitigates the same problem but is an offline-only diagnostic.
 3. **F0 marginal utility is low** — zero effect on RF; no reason to prioritize over MFCC/delta refinement.
-4. **RandomForest is dead weight on this task** — below always-neutral on Macro-F1 across all configurations; 5/7 classes recall = 0.
+4. **RandomForest is dead weight on this task** — only +0.04 Macro-F1 above the always-neutral floor across all configurations, with 4/7 classes recall = 0 and Accuracy ~1 pp above the majority-class rate.
 
 ### Recommended Next Steps (by ROI)
 

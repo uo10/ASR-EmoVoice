@@ -45,7 +45,7 @@ P1 uses slice [0:78]; P2 and P3 use the full [0:89].
 | surprised | 236 | 12.2% |
 | **Total** | **1,929** | 100% |
 
-7.7× imbalance between neutral (858) and fearful (89).
+9.6× imbalance between neutral (858) and fearful (89) on the test split. The train split shows 7.7× (neutral 41.1% vs fearful 5.3%).
 
 ## 4. Overview Metrics
 
@@ -55,13 +55,16 @@ P1 uses slice [0:78]; P2 and P3 use the full [0:89].
 | **P2** 89-dim Full + SVM | 0.2123 | 0.2100 | **0.1843** | 0.2231 | 100% |
 | **P3** 89-dim Full + RF | 0.1323 | 0.4546 | 0.1320 | 0.3234 | 100% |
 | **P4** emotion2vec+ zero-shot | — | 0.3262 | **0.2017** | 0.3201 | 99.2% (16 rejected) |
-| Always-predict-neutral | — | 0.4448 | 0.1429 | — | 100% |
+| Always-predict-neutral | — | 0.4448 | 0.0880 | — | 100% |
+
+> The always-neutral floor is **Macro-F1 0.0880** (neutral F1 0.6157 contributes 1/7; the other six classes are 0). Its macro recall (UA) is exactly 1/7 = 0.1429 — earlier revisions of this document reported that UA value as the Macro-F1.
 
 **Observations:**
 
 - emotion2vec+ zero-shot has the best Macro-F1 (0.2017) despite being fully frozen and speaker-independent.
 - 78-dim and 89-dim SVM have **identical** Macro-F1 (0.1843) — the extra 11 dims (F0/RMS/ZCR/Pause) contribute nothing at this stage.
-- RF has the highest raw Accuracy (45.5%) but its Macro-F1 (0.1320) is **below the always-neutral baseline** (0.1429) — see per-class breakdown below.
+- Against the true floor (0.0880), SVM's 0.1843 is **2.1×**: the traditional pipeline carries real but weak signal rather than sitting below a majority-class baseline.
+- RF has the highest raw Accuracy (45.5%), but its Macro-F1 (0.1320) is only **+0.044 above the always-neutral floor** (0.0880) while leaving 4 of 7 classes at zero recall — see per-class breakdown below.
 - All Macro-F1 values are far below emotion2vec+ paper numbers (~62% after fine-tuning), reflecting the speaker-independent + zero-shot + 7-class fine-grained combination.
 
 ## 5. Per-Class F1 (test set)
@@ -75,7 +78,7 @@ P1 uses slice [0:78]; P2 and P3 use the full [0:89].
 | surprised | 0.268 | 0.269 | **0.000** | 0.117 | 0.000 |
 | disgusted | 0.029 | 0.029 | **0.000** | 0.034 | 0.000 |
 | fearful | 0.116 | 0.105 | **0.000** | 0.036 | 0.000 |
-| **Macro** | **0.184** | **0.184** | **0.132** | **0.202** | **0.143** |
+| **Macro** | **0.184** | **0.184** | **0.132** | **0.202** | **0.088** |
 
 ## 6. Analysis
 
@@ -91,7 +94,7 @@ The 11 extra dimensions (F0/RMS/ZCR/Pause) in P2 give zero Macro-F1 improvement 
 
 ### RandomForest (P3)
 
-RF selected n_estimators=200 on val. Despite the highest raw Accuracy (45.5%), its Macro-F1 (0.132) is below always-neutral. The root cause: **zero recall on 5 of 7 classes**. The model degenerates into predicting neutral for almost everything — neutral recall is 0.94, while happy/surprised/disgusted/fearful all have recall = 0.
+RF selected n_estimators=200 on val. Despite the highest raw Accuracy (45.5%), its Macro-F1 (0.132) clears the always-neutral floor (0.088) by only +0.044 while its Accuracy is +1.0 pp above the majority-class rate (44.5%). The root cause: **zero recall on 4 of 7 classes**. The model degenerates into predicting neutral for almost everything — neutral recall is 0.94, while happy/surprised/disgusted/fearful all have recall = 0. The Macro-F1 headroom therefore comes from a single non-neutral class (angry), not from usable multi-class behaviour.
 
 The `class_weight='balanced_subsample'` strategy, which rebalances every bootstrap sample, is ineffective here because the train/test speaker disjunction breaks the tree-split assumptions. Tree nodes learn speaker-specific rather than emotion-specific thresholds.
 
@@ -107,5 +110,5 @@ Best Macro-F1 at 0.202. The 7-level hierarchy is resolved by prompt-engineering 
 
 1. **Neutral imbalance (44.5% test)** — SVM's `class_weight='balanced'` over-penalizes neutral prediction; RF degenerates to majority-class memorization. Both directions are being investigated separately (see ablation report + TBD follow-up experiments).
 2. **11 extra dims contribute zero (P1 = P2)** — the ablation report confirms RMS+Pause actively hurt SVM and F0 was neutral to both classifiers.
-3. **RF is effectively unusable** — below always-neutral on Macro-F1. To be dropped from the traditional pipeline unless speaker-aware sampling is introduced.
+3. **RF is effectively unusable** — Macro-F1 is only +0.044 above the always-neutral floor (0.0880), Accuracy is +1.0 pp over the majority-class rate, and 4 of 7 classes have zero recall. To be dropped from the traditional pipeline unless speaker-aware sampling is introduced.
 4. **Val/test share speakers 02 and 13** — this is by dataset design, not a split leakage bug, but means val/test are not fully independent.
