@@ -46,15 +46,28 @@ def load(path: Path) -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def detail_path(family: str, protocol: str, model: str) -> Path | None:
+    """Locate the per-run detail file, or ``None`` when it is not unambiguous."""
+    directory = OUT_DIR / DIRS.get(family, family) / protocol
+    if not directory.is_dir():
+        return None
+
+    named = sorted(directory.glob(f"*{model}*metrics.json"))
+    if len(named) == 1:
+        return named[0]
+
+    # Fine-tuning families write a single unnamed ``metrics.json``; never fall
+    # back to another run's ``<model>_metrics.json`` when the model name misses.
+    fallback = directory / "metrics.json"
+    return fallback if fallback.exists() else None
+
+
 def load_ua(family: str, protocol: str, model: str) -> float | None:
     """Unweighted average recall (mean per-class recall) from the detail file."""
-    directory = OUT_DIR / DIRS.get(family, family) / protocol
-    candidates = sorted(directory.glob(f"*{model}*metrics.json")) or sorted(directory.glob("*_metrics.json"))
-    if not candidates:
-        candidates = [directory / "metrics.json"]
-    if not candidates[0].exists():
+    path = detail_path(family, protocol, model)
+    if path is None:
         return None
-    detail = json.loads(candidates[0].read_text(encoding="utf-8"))
+    detail = json.loads(path.read_text(encoding="utf-8"))
     block = detail.get("metrics") or detail.get("accepted_metrics") or detail.get("test") or {}
     recalls = block.get("per_class_recall")
     if not recalls:
@@ -91,7 +104,7 @@ def main() -> None:
     report = {
         "protocols": {
             "random_9to1": {
-                "description": "Per-class random 9:1 split, speakers may overlap (EmotionTalk style)",
+                "description": "Per-class random 9:1 split, speakers may overlap (relaxed upper bound)",
                 "train": split_summary["random"]["train"],
                 "test": split_summary["random"]["test"],
                 "shared_speakers": len(split_summary["random"]["shared_speakers"]),

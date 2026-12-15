@@ -46,7 +46,7 @@ OUT_DIR = PROJECT_ROOT / "experiments/results/redivide/finetune"
 MODEL_DIR = PROJECT_ROOT / "models/emotion2vec_plus_large"
 
 EMBED_DIM = 1024
-NUM_EXTRA_TOKENS = 10  # cfg.modalities.audio.num_extra_tokens
+NUM_EXTRA_TOKENS = 10  # must match cfg.modalities.audio.num_extra_tokens; checked at load
 UNFREEZE_BLOCKS = 2
 EPOCHS = 3
 LEARNING_RATE = 1e-5
@@ -70,6 +70,29 @@ def read_split(protocol: str) -> dict[str, list[str]]:
     return parts
 
 
+def check_extra_tokens(model) -> None:
+    """Fail loudly when the checkpoint disagrees with ``NUM_EXTRA_TOKENS``.
+
+    ``forward_logits`` slices the leading extra tokens off before pooling, so a
+    silent config change would shift every pooled embedding.
+    """
+    cfg = getattr(model, "cfg", None)
+    modalities = getattr(cfg, "modalities", None) if cfg is not None else None
+    audio = getattr(modalities, "audio", None)
+    if audio is None and isinstance(modalities, dict):
+        audio = modalities.get("audio")
+    configured = getattr(audio, "num_extra_tokens", None)
+    if configured is None and isinstance(audio, dict):
+        configured = audio.get("num_extra_tokens")
+    if configured is None:
+        return
+    if int(configured) != NUM_EXTRA_TOKENS:
+        raise ValueError(
+            f"model config uses num_extra_tokens={int(configured)} but this script "
+            f"assumes {NUM_EXTRA_TOKENS}; update NUM_EXTRA_TOKENS before training"
+        )
+
+
 def build_model():
     """Load emotion2vec+ and prepare the trainable head and blocks."""
     import torch
@@ -78,6 +101,7 @@ def build_model():
     auto = AutoModel(model=str(MODEL_DIR), disable_update=True)
     model = auto.model
     device = next(model.parameters()).device
+    check_extra_tokens(model)
 
     # Replace the native 9-class head with a fresh 7-class head.
     model.proj = torch.nn.Linear(EMBED_DIM, len(DATASET_LABELS)).to(device)
@@ -365,11 +389,13 @@ def main() -> None:
         write_predictions(out_dir / "predictions.csv", rows)
         save_confusion(metrics, f"{protocol} | emotion2vec+ finetune", out_dir / "confusion.png")
 
+        unfrozen_blocks = list(
+            range(len(model.blocks) - UNFREEZE_BLOCKS, len(model.blocks))
+        )
         trainable_state = {
             name: tensor.detach().cpu()
             for name, tensor in model.state_dict().items()
-            if name.startswith(f"blocks.{len(model.blocks) - UNFREEZE_BLOCKS}.")
-            or name.startswith(f"blocks.{len(model.blocks) - 1}.")
+            if any(name.startswith(f"blocks.{index}.") for index in unfrozen_blocks)
             or name.startswith("proj.")
         }
         torch.save(trainable_state, out_dir / "finetuned.pt")

@@ -6,9 +6,10 @@ Usage:
     python experiments/evaluate_ser.py --backend traditional --model mfcc_svm
 
 Outputs (under experiments/results/):
-    <backend>_<split>_metrics.json
-    <backend>_<split>_confusion.png
-    <backend>_<split>_predictions.csv  (14 columns, same schema as training)
+    emotion2vec_<split>_metrics.json
+    traditional_<model>_<split>_metrics.json
+    <tag>_confusion.png
+    <tag>_predictions.csv  (14 columns, same schema as training)
 """
 
 from __future__ import annotations
@@ -178,8 +179,24 @@ def main() -> None:
     if len(available_rows):
         metrics = {
             "accuracy": float(accuracy_score(y_true, y_pred)),
-            "macro_f1": float(f1_score(y_true, y_pred, average="macro")),
-            "weighted_f1": float(f1_score(y_true, y_pred, average="weighted")),
+            "macro_f1": float(
+                f1_score(
+                    y_true,
+                    y_pred,
+                    average="macro",
+                    labels=list(DATASET_LABELS),
+                    zero_division=0,
+                )
+            ),
+            "weighted_f1": float(
+                f1_score(
+                    y_true,
+                    y_pred,
+                    average="weighted",
+                    labels=list(DATASET_LABELS),
+                    zero_division=0,
+                )
+            ),
             "per_class_f1": {
                 label: float(score)
                 for label, score in zip(
@@ -199,9 +216,13 @@ def main() -> None:
 
     results_dir = RESULTS_DIR
     results_dir.mkdir(parents=True, exist_ok=True)
-    tag = f"{args.backend}_{args.split}"
+    tag_parts = [args.backend]
+    if args.backend == "traditional":
+        tag_parts.append(args.model)
+    tag_parts.append(args.split)
     if args.limit > 0:
-        tag += f"_limit{args.limit}"
+        tag_parts.append(f"limit{args.limit}")
+    tag = "_".join(tag_parts)
 
     summary = {
         "backend": args.backend,

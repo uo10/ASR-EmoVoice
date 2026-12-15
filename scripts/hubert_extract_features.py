@@ -93,6 +93,12 @@ def main() -> None:
     out_path = OUT_PATH if not args.limit else OUT_PATH.with_name("hubert_base_features_smoke.npz")
     np.savez_compressed(out_path, X=features, sample_id=ids)
     print(f"saved {features.shape} -> {out_path}", flush=True)
+    if args.limit:
+        print(
+            "smoke output is not the default input of redivide_hubert.py; "
+            f"pass --features {out_path.relative_to(PROJECT_ROOT)} to use it",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":

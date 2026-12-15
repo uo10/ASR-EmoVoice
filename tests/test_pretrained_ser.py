@@ -44,6 +44,7 @@ def test_known_top_label_returns_seven_class_distribution(monkeypatch):
     assert result.probabilities.shape == (len(DATASET_LABELS),)
     assert abs(float(result.probabilities.sum()) - 1.0) < 1e-6
     assert result.quality == pytest.approx(0.995)
+    assert result.confidence == pytest.approx(0.995)
 
 
 def test_scores_follow_shared_label_order(monkeypatch):
@@ -55,6 +56,21 @@ def test_scores_follow_shared_label_order(monkeypatch):
     assert result.available is True
     assert result.label == "happy"
     assert int(np.argmax(result.probabilities)) == happy_index
+    assert result.confidence == pytest.approx(0.998)  # known mass, ``other`` excluded
+
+
+def test_confidence_is_known_mass_not_renormalized_top1(monkeypatch):
+    # Native happy 0.55 with 0.35 outside the shared labels: renormalized happy
+    # becomes 0.85, which must not be reported as confidence.
+    scores = [0.02, 0.02, 0.02, 0.55, 0.02, 0.35, 0.01, 0.01, 0.0]
+
+    result = _predict_with(monkeypatch, scores)
+
+    assert result.available is True
+    assert result.label == "happy"
+    assert result.probabilities[DATASET_LABELS.index("happy")] == pytest.approx(0.55 / 0.65)
+    assert result.confidence == pytest.approx(0.65)
+    assert result.quality == pytest.approx(0.65)
 
 
 def test_other_top_label_is_reported_unavailable(monkeypatch):
@@ -65,6 +81,7 @@ def test_other_top_label_is_reported_unavailable(monkeypatch):
     assert result.available is False
     assert result.probabilities is None
     assert result.label == "uncertain"
+    assert result.confidence == 0.0
 
 
 def test_unknown_top_label_is_reported_unavailable(monkeypatch):
@@ -75,3 +92,4 @@ def test_unknown_top_label_is_reported_unavailable(monkeypatch):
     assert result.available is False
     assert result.probabilities is None
     assert result.label == "uncertain"
+    assert result.confidence == 0.0

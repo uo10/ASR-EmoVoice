@@ -15,6 +15,7 @@ import numpy as np
 
 from core.schemas import (
     DATASET_LABELS,
+    UNCERTAIN_LABEL,
     AudioSample,
     EmotionResult,
     validate_distribution,
@@ -62,7 +63,14 @@ def split_native_scores(
 
 
 def predict_acoustic(audio: AudioSample) -> EmotionResult:
-    """Predict emotion probabilities from a 16 kHz mono waveform."""
+    """Predict emotion probabilities from a 16 kHz mono waveform.
+
+    ``confidence`` is reported as the native probability mass that fell inside
+    the seven shared labels (``known_mass``), not the renormalized top-1
+    conditional probability: a clip with native ``happy`` 0.55 and 0.35 of its
+    mass outside the shared labels must not be reported at 0.85 confidence. A
+    low value therefore means most of the native mass was out of taxonomy.
+    """
     model = load_model()
     start = time.perf_counter()
     waveform = np.ascontiguousarray(audio.waveform, dtype=np.float32).reshape(-1)
@@ -86,8 +94,8 @@ def predict_acoustic(audio: AudioSample) -> EmotionResult:
     if top_name not in DATASET_LABELS or known_mass <= 0.0:
         return EmotionResult(
             probabilities=None,
-            label="uncertain",
-            confidence=float(np.max(scores)),
+            label=UNCERTAIN_LABEL,
+            confidence=0.0,
             latency_ms=latency_ms,
             available=False,
             quality=known_mass,
@@ -97,7 +105,7 @@ def predict_acoustic(audio: AudioSample) -> EmotionResult:
     return EmotionResult(
         probabilities=probabilities,
         label=top_name,
-        confidence=float(np.max(probabilities)),
+        confidence=known_mass,
         latency_ms=latency_ms,
         available=True,
         quality=known_mass,

@@ -13,6 +13,7 @@ Outputs
 
 Usage
     python scripts/redivide_hubert.py
+    python scripts/redivide_hubert.py --features data/processed/hubert_base_features_smoke.npz
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import csv
 import json
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -137,18 +139,51 @@ def write_predictions(path: Path, ids, y_true, proba, y_pred, elapsed_ms) -> Non
             ])
 
 
+def load_hubert_features(path: Path, expected_ids: np.ndarray) -> np.ndarray:
+    """Load frozen features and align them to ``expected_ids`` with validation."""
+    if not path.exists():
+        raise SystemExit(
+            f"HuBERT features not found: {path}\n"
+            "Run scripts/hubert_extract_features.py first, or pass --features "
+            "<file> (a --limit smoke run writes hubert_base_features_smoke.npz)."
+        )
+
+    hubert = dict(np.load(path, allow_pickle=False))
+    h_ids = [str(sid) for sid in hubert["sample_id"]]
+    expected = [str(sid) for sid in expected_ids]
+    index = {sid: position for position, sid in enumerate(h_ids)}
+    if len(index) != len(h_ids):
+        duplicates = [sid for sid, count in Counter(h_ids).items() if count > 1]
+        raise SystemExit(
+            f"{path} has {len(h_ids) - len(index)} duplicate sample_id rows, "
+            f"e.g. {sorted(duplicates)[:5]}"
+        )
+
+    missing = [sid for sid in expected if sid not in index]
+    if missing:
+        raise SystemExit(
+            f"{path} covers {len(index)} samples and is missing "
+            f"{len(missing)} of {len(expected)} expected sample_ids, "
+            f"e.g. {missing[:5]}"
+        )
+
+    aligned = np.array([index[sid] for sid in expected])
+    return hubert["X"][aligned].astype(np.float32)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="HuBERT Base features + SVM on both protocols")
     parser.add_argument("--protocols", nargs="+", default=["random_9to1", "strict_9to1"])
+    parser.add_argument(
+        "--features",
+        default=str(HUBERT_PATH),
+        help="frozen HuBERT feature file (default: data/processed/hubert_base_features.npz)",
+    )
     args = parser.parse_args()
 
     data = dict(np.load(FEATURES_PATH, allow_pickle=False))
-    hubert = dict(np.load(HUBERT_PATH, allow_pickle=False))
     ids = data["sample_id"].astype(str)
-    h_ids = hubert["sample_id"].astype(str)
-    index = {sid: position for position, sid in enumerate(h_ids)}
-    aligned = np.array([index[sid] for sid in ids])
-    X_all = hubert["X"][aligned].astype(np.float32)
+    X_all = load_hubert_features(Path(args.features), ids)
     y_all = data["emotion"].astype(str)
     position_of = {sid: position for position, sid in enumerate(ids)}
 
