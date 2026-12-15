@@ -11,5 +11,5 @@ python-dotenv
 pytest
 gradio
 openai
-edge-tts
+sherpa-onnx==2.0.4
 # Install torch, torchaudio and funasr separately for your hardware.
