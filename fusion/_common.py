@@ -89,7 +89,17 @@ def combine(
     text_probabilities: np.ndarray,
     acoustic_weight: float,
 ) -> FusionResult:
-    """Return the convex combination of two validated distributions."""
+    """Return the convex combination of two validated distributions.
+
+    ``conflict_score`` is the Jensen-Shannon divergence between the two branch
+    distributions. It is computed here rather than left as a placeholder because
+    both branches contributed, which is exactly the condition under which the
+    score is meaningful. Importing inside the function avoids a module cycle:
+    ``conflict_detection`` imports ``core.schemas`` only, but keeping the edge
+    one-directional at module level makes the dependency order obvious.
+    """
+    from fusion.conflict_detection import conflict_score
+
     fused = (
         acoustic_weight * acoustic_probabilities
         + (1.0 - acoustic_weight) * text_probabilities
@@ -103,6 +113,6 @@ def combine(
         confidence=float(np.max(fused)),
         acoustic_weight=acoustic_weight,
         text_weight=1.0 - acoustic_weight,
-        conflict_score=NOT_COMPARABLE_CONFLICT,
+        conflict_score=conflict_score(acoustic_probabilities, text_probabilities),
         is_uncertain=False,
     )

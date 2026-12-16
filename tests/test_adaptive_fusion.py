@@ -27,6 +27,7 @@ from fusion.adaptive_fusion import (
     entropy_confidence,
     fuse_emotions,
 )
+from fusion.conflict_detection import JS_MAX
 
 # Labels introduced by the seven-class migration, relative to the old four-class
 # contract. They must behave exactly like the original classes.
@@ -413,10 +414,24 @@ def test_available_with_none_probabilities_is_rejected():
         fuse_emotions(broken, make_result(uniform()))
 
 
-def test_conflict_score_is_placeholder_when_comparable():
-    # JS conflict detection lives in fusion/conflict_detection.py and is not
-    # wired into the fusers yet.
+def test_conflict_score_is_computed_for_two_branch_fusion():
+    # Both branches contributed, so the JS score is real, not a placeholder.
     fused = fuse_emotions(make_result(uniform()), make_result(one_hot("happy")))
+
+    assert 0.0 < fused.conflict_score
+    assert fused.conflict_score <= JS_MAX
+
+
+def test_conflict_score_is_zero_for_identical_branches():
+    fused = fuse_emotions(make_result(uniform()), make_result(uniform()))
+
+    assert fused.conflict_score == pytest.approx(0.0, abs=1e-12)
+
+
+def test_conflict_score_stays_zero_for_single_branch():
+    # With one branch missing there is nothing to compare, so the score keeps
+    # its "not comparable" placeholder instead of pretending to be a real 0.
+    fused = fuse_emotions(make_result(one_hot("happy")), make_result(None, available=False))
 
     assert fused.conflict_score == 0.0
 

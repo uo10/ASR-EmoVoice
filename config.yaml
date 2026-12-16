@@ -11,6 +11,12 @@ emotion:
 fusion:
   fixed_acoustic_weight: 0.5
   epsilon: 0.000001
-  # Choose thresholds on validation data, not the test set.
+  # Thresholds must be chosen on the validation split, never on test.
+  # null disables that rejection rule, so the default keeps every prediction
+  # and the core comparison stays free of rejection.
+  # rejection_threshold: minimum fused confidence in [0, 1]; below it the turn
+  #   is marked uncertain.
   rejection_threshold: null
+  # conflict_threshold: maximum Jensen-Shannon divergence in [0, ln 2 ~ 0.6931];
+  #   above it the two branches disagree too much to trust the fused label.
   conflict_threshold: null
