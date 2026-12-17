@@ -47,6 +47,8 @@ P1 uses slice [0:78]; P2 and P3 use the full [0:89].
 
 9.6× imbalance between neutral (858) and fearful (89) on the test split. The train split shows 7.7× (neutral 41.1% vs fearful 5.3%).
 
+> **Source of these counts.** The table is computed independently from the split metadata, not copied from a model run. `evaluate_ser.py` exports the same information as `accepted_metrics.per_class_support` in its metrics JSON; that accepted subset equals these counts minus the rejected samples in each class (16 in total for P4).
+
 ## 4. Overview Metrics
 
 | Pipeline | val Macro-F1 | test Acc | test Macro-F1 | test Weighted-F1 | Full-set Acc | Full-set Macro-F1 | Coverage |

@@ -22,10 +22,46 @@ def test_summary_exposes_both_metric_groups():
     accepted = metrics["accepted_metrics"]
     full_set = metrics["full_set_metrics"]
 
-    for block in (accepted, full_set):
-        assert set(block) == {"accuracy", "macro_f1", "weighted_f1", "per_class_f1"}
+    assert set(accepted) == {
+        "accuracy",
+        "macro_f1",
+        "weighted_f1",
+        "per_class_f1",
+        "per_class_support",
+    }
+    assert set(full_set) == {"accuracy", "macro_f1", "weighted_f1", "per_class_f1"}
     assert accepted["accuracy"] == pytest.approx(1.0)
     assert full_set["accuracy"] == pytest.approx(1.0)
+
+
+def test_per_class_support_sums_to_available():
+    rows = [
+        make_row("happy", "happy"),
+        make_row("happy", "sad"),
+        make_row("sad", "sad"),
+        make_row("angry", "angry", available=False),
+    ]
+    metrics = compute_metrics(rows)
+    support = metrics["accepted_metrics"]["per_class_support"]
+
+    assert list(support) == list(DATASET_LABELS)
+    assert sum(support.values()) == metrics["available"] == 3
+    assert support["happy"] == 2
+    assert support["sad"] == 1
+    # The only angry sample was rejected, so it is absent from the accepted support.
+    assert support["angry"] == 0
+
+
+def test_missing_class_support_stays_zero():
+    rows = [make_row("happy", "happy"), make_row("sad", "sad")]
+    metrics = compute_metrics(rows)
+    support = metrics["accepted_metrics"]["per_class_support"]
+
+    assert list(support) == list(DATASET_LABELS)
+    assert support["angry"] == 0
+    assert support["neutral"] == 0
+    assert support["fearful"] == 0
+    assert sum(support.values()) == 2
 
 
 def test_full_set_accuracy_counts_rejections_as_errors():

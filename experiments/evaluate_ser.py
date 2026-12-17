@@ -215,6 +215,9 @@ def compute_metrics(rows: list[dict[str, object]]) -> dict[str, object]:
                     ),
                 )
             },
+            "per_class_support": {
+                label: int(np.sum(y_true == label)) for label in DATASET_LABELS
+            },
         }
     else:
         metrics["accepted_metrics"] = None
