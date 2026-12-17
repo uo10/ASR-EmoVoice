@@ -65,11 +65,22 @@ def split_native_scores(
 def predict_acoustic(audio: AudioSample) -> EmotionResult:
     """Predict emotion probabilities from a 16 kHz mono waveform.
 
-    ``confidence`` is reported as the native probability mass that fell inside
-    the seven shared labels (``known_mass``), not the renormalized top-1
-    conditional probability: a clip with native ``happy`` 0.55 and 0.35 of its
-    mass outside the shared labels must not be reported at 0.85 confidence. A
-    low value therefore means most of the native mass was out of taxonomy.
+    ``confidence`` is the native probability of the most likely shared label
+    before renormalisation, which equals ``known_mass * max(probabilities)``.
+
+    It is neither of the two values that are easy to mistake for it:
+
+    - Not ``max(probabilities)``. The renormalisation divides out the mass that
+      fell outside the seven labels, so native ``happy`` 0.55 with 0.35 outside
+      would report 0.85 for a prediction the model only half believes.
+    - Not ``known_mass`` alone. A clip whose native mass is almost entirely
+      inside the seven labels but spread evenly across them would report 0.99
+      while every class is equally likely.
+
+    For a backend that emits exactly the seven labels, ``known_mass`` is 1 and
+    the value reduces to ``max(probabilities)``, so the shared contract holds
+    unchanged for those models. ``quality`` keeps the coverage meaning
+    (``known_mass``) so the two failure modes stay separable downstream.
     """
     model = load_model()
     start = time.perf_counter()
@@ -105,7 +116,10 @@ def predict_acoustic(audio: AudioSample) -> EmotionResult:
     return EmotionResult(
         probabilities=probabilities,
         label=top_name,
-        confidence=known_mass,
+        # ``known.max()`` rather than ``known_mass * max(probabilities)``: the
+        # two are equal, but this form avoids a division and a multiplication
+        # round trip that could disagree in the last ulp.
+        confidence=float(known.max()),
         latency_ms=latency_ms,
         available=True,
         quality=known_mass,

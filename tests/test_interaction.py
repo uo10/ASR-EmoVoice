@@ -237,6 +237,110 @@ def test_prompt_instructs_against_diagnosis():
     assert "tentative" in prompt
 
 
+@pytest.mark.parametrize("label", list(DATASET_LABELS))
+def test_each_label_gets_its_own_tone_guidance_in_the_prompt(label):
+    prompt = build_prompt(SAMPLE_TEXT, make_fusion(label))
+
+    assert strategy_for(label) in prompt
+
+
+def test_newly_added_labels_have_distinct_guidance():
+    # surprised / disgusted / fearful were added by the seven-class migration;
+    # they must not fall back to the neutral strategy.
+    neutral = strategy_for("neutral")
+    for label in ("surprised", "disgusted", "fearful"):
+        guidance = strategy_for(label)
+        assert guidance != neutral
+        assert guidance != EMOTION_STRATEGIES[UNCERTAIN_LABEL]
+        assert guidance.strip()
+
+
+def test_prompt_keeps_the_transcript_as_the_source_of_facts():
+    # The emotion is a tone hint only; the user's words are what the reply is
+    # built from, so the same text with a different emotion must not change
+    # the transcript line.
+    prompts = [
+        build_prompt(SAMPLE_TEXT, make_fusion(label)) for label in DATASET_LABELS
+    ]
+    transcript_lines = [
+        line for prompt in prompts for line in prompt.splitlines()
+        if line.startswith("User transcript:")
+    ]
+    assert set(transcript_lines) == {f"User transcript: {SAMPLE_TEXT}"}
+
+
+def test_prompt_instructs_against_inventing_facts():
+    prompt = build_prompt(SAMPLE_TEXT, make_fusion("angry"))
+
+    assert "never invent facts" in prompt
+
+
+def test_prompt_prefers_the_transcript_over_the_tone_hint():
+    # Semantic priority: when the tone hint and the user's actual words
+    # disagree, the words win.
+    prompt = build_prompt(SAMPLE_TEXT, make_fusion("happy"))
+
+    assert "follow what the user said" in prompt
+
+
+def test_rejected_but_labelled_result_is_treated_as_uncertain():
+    # mark_uncertain keeps the label and probabilities for evaluation, so the
+    # prompt must key off is_uncertain rather than the label alone.
+    rejected = FusionResult(
+        probabilities=None,
+        label="happy",
+        confidence=0.9,
+        acoustic_weight=0.5,
+        text_weight=0.5,
+        conflict_score=0.0,
+        is_uncertain=True,
+    )
+
+    prompt = build_prompt(SAMPLE_TEXT, rejected)
+
+    assert "Emotion signal:" not in prompt
+    assert "uncertain" in prompt.lower()
+
+
+def test_mark_uncertain_result_loses_its_emotion_signal_in_the_prompt():
+    from fusion.conflict_detection import mark_uncertain
+
+    fused = make_fusion("happy")
+    prompt = build_prompt(SAMPLE_TEXT, mark_uncertain(fused))
+
+    assert "Emotion signal:" not in prompt
+    assert "happy" not in prompt.lower()
+
+
+def test_rejected_result_falls_back_to_the_uncertain_template():
+    from fusion.conflict_detection import mark_uncertain
+
+    fused = make_fusion("happy")
+    reply = dialogue.fallback_reply(SAMPLE_TEXT, mark_uncertain(fused))
+
+    assert reply == dialogue.FALLBACK_TEMPLATES[UNCERTAIN_LABEL].format(text=SAMPLE_TEXT)
+
+
+def test_different_emotions_change_the_reply_not_the_users_facts(monkeypatch):
+    # Same transcript, different emotion: the reply strategy may change, but
+    # the transcript passed through must not.
+    captured = {}
+
+    def fake_generate(prompt, **kwargs):
+        captured.setdefault("prompts", []).append(prompt)
+        return "ok"
+
+    monkeypatch.setattr(llm_client, "generate", fake_generate)
+
+    for label in ("happy", "angry", "fearful"):
+        dialogue.generate_reply(SAMPLE_TEXT, make_fusion(label))
+
+    prompts = captured["prompts"]
+    assert len({p for p in prompts}) == 3
+    for prompt in prompts:
+        assert f"User transcript: {SAMPLE_TEXT}" in prompt
+
+
 def test_prompt_rejects_empty_text():
     with pytest.raises(ValueError):
         build_prompt("   ", make_fusion())
@@ -262,6 +366,44 @@ def test_prompt_includes_history_when_given():
         SAMPLE_TEXT, make_fusion(), history=[{"role": "user", "content": "上一轮内容"}]
     )
     assert "上一轮内容" in prompt
+
+
+def test_generate_reply_forwards_history_to_the_prompt(llm_env, monkeypatch):
+    captured = {}
+
+    def fake_generate(prompt, **kwargs):
+        captured["prompt"] = prompt
+        return "ok"
+
+    monkeypatch.setattr(llm_client, "generate", fake_generate)
+
+    dialogue.generate_reply(
+        SAMPLE_TEXT,
+        make_fusion("sad"),
+        history=[{"role": "user", "content": "上一轮内容"}],
+    )
+
+    assert "上一轮内容" in captured["prompt"]
+
+
+def test_history_for_one_session_does_not_reach_another(llm_env, monkeypatch):
+    # Two separate generate_reply calls: the second must not see the first's
+    # history, and no module-level state may carry it over.
+    captured = []
+
+    def fake_generate(prompt, **kwargs):
+        captured.append(prompt)
+        return "ok"
+
+    monkeypatch.setattr(llm_client, "generate", fake_generate)
+
+    dialogue.generate_reply(
+        SAMPLE_TEXT, make_fusion("happy"), history=[{"role": "user", "content": "会话A"}]
+    )
+    dialogue.generate_reply(SAMPLE_TEXT, make_fusion("happy"))
+
+    assert "会话A" in captured[0]
+    assert "会话A" not in captured[1]
 
 
 # --- dialogue: LLM success -------------------------------------------------
