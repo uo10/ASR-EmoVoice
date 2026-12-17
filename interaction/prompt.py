@@ -56,7 +56,9 @@ SYSTEM_INSTRUCTIONS = (
     "short spoken sentences suitable for text-to-speech. Use the transcript as "
     "the user's actual words. Treat the emotion signal as a hint about tone "
     "only: never diagnose the user's mental state, never state the emotion "
-    "label explicitly, and never invent facts the user did not say."
+    "label explicitly, and never invent facts the user did not say. When the "
+    "tone hint and what the user actually said disagree, follow what the user "
+    "said."
 )
 
 
