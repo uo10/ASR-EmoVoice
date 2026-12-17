@@ -34,7 +34,7 @@ from sklearn.metrics import (
     f1_score,
 )
 
-from core.schemas import DATASET_LABELS
+from core.schemas import DATASET_LABELS, UNCERTAIN_LABEL
 
 FEATURES_PATH = PROJECT_ROOT / "data/processed/features.npz"
 MODELS_DIR = PROJECT_ROOT / "models"
@@ -110,6 +110,133 @@ def save_confusion(y_true: np.ndarray, y_pred: np.ndarray, path: Path) -> None:
     plt.close()
 
 
+SCORING_RULES = {
+    "accepted_metrics": "computed on accepted samples only (result.available is True)",
+    "full_set_metrics": (
+        "computed on every sample: each rejection counts as an error in accuracy "
+        "and as a false negative for its true class (never a false positive) in f1"
+    ),
+}
+
+
+def full_set_scores(
+    truths: np.ndarray, predictions: np.ndarray
+) -> dict[str, object]:
+    """Score every sample, treating rejected predictions as errors.
+
+    Rejected samples keep the ``uncertain`` placeholder. Manual precision,
+    recall and F1 keep them inside the per-class denominators: they become
+    false negatives for their true class without inflating any class's
+    false-positive count.
+    """
+    labels = list(DATASET_LABELS)
+    per_class_f1: dict[str, float] = {}
+    weighted_sum = 0.0
+    for label in labels:
+        true_positive = int(np.sum((truths == label) & (predictions == label)))
+        false_positive = int(np.sum((truths != label) & (predictions == label)))
+        false_negative = int(np.sum((truths == label) & (predictions != label)))
+        precision = (
+            true_positive / (true_positive + false_positive)
+            if true_positive + false_positive
+            else 0.0
+        )
+        recall = (
+            true_positive / (true_positive + false_negative)
+            if true_positive + false_negative
+            else 0.0
+        )
+        f1 = (
+            2 * precision * recall / (precision + recall)
+            if precision + recall
+            else 0.0
+        )
+        per_class_f1[label] = float(f1)
+        weighted_sum += f1 * int(np.sum(truths == label))
+
+    return {
+        "accuracy": float(np.mean(truths == predictions)),
+        "macro_f1": float(np.mean([per_class_f1[label] for label in labels])),
+        "weighted_f1": float(weighted_sum / max(len(truths), 1)),
+        "per_class_f1": per_class_f1,
+    }
+
+
+def compute_metrics(rows: list[dict[str, object]]) -> dict[str, object]:
+    """Return accepted-only and full-set metric groups for one evaluation run.
+
+    ``accepted_metrics`` is ``None`` when every sample was rejected;
+    ``full_set_metrics`` always exists because every sample is scored.
+    """
+    available_rows = [row for row in rows if row["result"].available]
+    total = len(rows)
+    accepted_count = len(available_rows)
+
+    metrics: dict[str, object] = {
+        "total": total,
+        "available": accepted_count,
+        "rejected": total - accepted_count,
+        "coverage": accepted_count / max(total, 1),
+    }
+
+    if accepted_count:
+        y_true = np.array([row["truth"] for row in available_rows])
+        y_pred = np.array([row["result"].label for row in available_rows])
+        metrics["accepted_metrics"] = {
+            "accuracy": float(accuracy_score(y_true, y_pred)),
+            "macro_f1": float(
+                f1_score(
+                    y_true,
+                    y_pred,
+                    average="macro",
+                    labels=list(DATASET_LABELS),
+                    zero_division=0,
+                )
+            ),
+            "weighted_f1": float(
+                f1_score(
+                    y_true,
+                    y_pred,
+                    average="weighted",
+                    labels=list(DATASET_LABELS),
+                    zero_division=0,
+                )
+            ),
+            "per_class_f1": {
+                label: float(score)
+                for label, score in zip(
+                    DATASET_LABELS,
+                    f1_score(
+                        y_true,
+                        y_pred,
+                        average=None,
+                        labels=list(DATASET_LABELS),
+                        zero_division=0,
+                    ),
+                )
+            },
+        }
+    else:
+        metrics["accepted_metrics"] = None
+
+    y_true_full = np.array([row["truth"] for row in rows], dtype=object)
+    y_pred_full = np.array(
+        [
+            row["result"].label if row["result"].available else UNCERTAIN_LABEL
+            for row in rows
+        ],
+        dtype=object,
+    )
+    metrics["full_set_metrics"] = full_set_scores(y_true_full, y_pred_full)
+    metrics["rejected_by_true_class"] = {
+        label: int(np.sum((y_true_full == label) & (y_pred_full == UNCERTAIN_LABEL)))
+        for label in DATASET_LABELS
+    }
+    metrics["scoring"] = SCORING_RULES
+
+    return metrics
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate a SER backend on one split")
     parser.add_argument(
@@ -172,47 +299,9 @@ def main() -> None:
             )
 
     available_rows = [row for row in rows if row["result"].available]
-    coverage = len(available_rows) / max(total, 1)
     y_true = np.array([row["truth"] for row in available_rows])
     y_pred = np.array([row["result"].label for row in available_rows])
-
-    if len(available_rows):
-        metrics = {
-            "accuracy": float(accuracy_score(y_true, y_pred)),
-            "macro_f1": float(
-                f1_score(
-                    y_true,
-                    y_pred,
-                    average="macro",
-                    labels=list(DATASET_LABELS),
-                    zero_division=0,
-                )
-            ),
-            "weighted_f1": float(
-                f1_score(
-                    y_true,
-                    y_pred,
-                    average="weighted",
-                    labels=list(DATASET_LABELS),
-                    zero_division=0,
-                )
-            ),
-            "per_class_f1": {
-                label: float(score)
-                for label, score in zip(
-                    DATASET_LABELS,
-                    f1_score(
-                        y_true,
-                        y_pred,
-                        average=None,
-                        labels=list(DATASET_LABELS),
-                        zero_division=0,
-                    ),
-                )
-            },
-        }
-    else:
-        metrics = {}
+    metrics = compute_metrics(rows)
 
     results_dir = RESULTS_DIR
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -228,11 +317,7 @@ def main() -> None:
         "backend": args.backend,
         "model": args.model if args.backend == "traditional" else "emotion2vec_plus_large",
         "split": args.split,
-        "total": total,
-        "available": len(available_rows),
-        "rejected": total - len(available_rows),
-        "coverage": coverage,
-        "accepted_metrics": metrics,
+        **metrics,
     }
     (results_dir / f"{tag}_metrics.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2),
@@ -267,12 +352,22 @@ def main() -> None:
             )
 
     print("\n===== summary =====", flush=True)
-    print(f"total: {total} | available: {len(available_rows)} | coverage: {coverage:.4f}")
-    if metrics:
+    print(
+        f"total: {total} | available: {len(available_rows)} | "
+        f"coverage: {metrics['coverage']:.4f}"
+    )
+    accepted = metrics["accepted_metrics"]
+    if accepted is not None:
         print(
-            f"accepted-only: Acc {metrics['accuracy']:.4f} | "
-            f"Macro-F1 {metrics['macro_f1']:.4f}"
+            f"accepted-only: Acc {accepted['accuracy']:.4f} | "
+            f"Macro-F1 {accepted['macro_f1']:.4f}"
         )
+    full = metrics["full_set_metrics"]
+    print(
+        f"full-set: Acc {full['accuracy']:.4f} | "
+        f"Macro-F1 {full['macro_f1']:.4f} "
+        f"(rejected samples counted as errors)"
+    )
     print(f"outputs: {results_dir / tag}_*", flush=True)
 
 
