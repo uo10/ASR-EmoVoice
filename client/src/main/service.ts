@@ -1,0 +1,158 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { packetSchema, type Packet, type Job, type Status, type Scope } from '../shared/contracts'
+
+export interface VoiceSink {
+  packet: (packet: Packet) => void
+  status: (status: Status) => void
+}
+export interface VoiceService {
+  start(sink: VoiceSink): void
+  send(command: Job): void
+  dispose(): void | Promise<void>
+}
+
+function pythonPath(root: string) {
+  const relative = process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'
+  const venv = join(root, '.venv', relative)
+  const local = process.env.LOCALAPPDATA
+  const qwen = local && join(local, 'EmoVoice', 'qwen-asr-venv', relative)
+  return (
+    process.env.EMOVOICE_PYTHON ||
+    (existsSync(venv)
+      ? venv
+      : qwen && existsSync(qwen)
+        ? qwen
+        : process.platform === 'win32'
+          ? 'python'
+          : 'python3')
+  )
+}
+
+export class PythonVoiceAdapter implements VoiceService {
+  private worker?: ChildProcessWithoutNullStreams
+  private sink!: VoiceSink
+  constructor(private root: string) {}
+  start(sink: VoiceSink) {
+    this.sink = sink
+    if (this.worker) return
+    sink.status('loading')
+    const proc = spawn(pythonPath(this.root), ['-u', '-m', 'interaction.worker'], {
+      cwd: this.root,
+      env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+      windowsHide: true,
+    })
+    this.worker = proc
+    const lost = () => {
+      if (proc !== this.worker) return
+      this.worker = undefined
+      proc.kill()
+      sink.status('offline')
+    }
+    proc.once('error', lost)
+    proc.once('exit', lost)
+    proc.stdin.on('error', lost)
+    proc.stdout.on('error', lost)
+    // Drain model diagnostics without forwarding credentials or transcripts to the renderer.
+    proc.stderr.resume()
+    createInterface({ input: proc.stdout, crlfDelay: Infinity }).on('line', (line) => {
+      if (proc !== this.worker || !line.trim()) return
+      let packet: Packet
+      try {
+        packet = packetSchema.parse(JSON.parse(line))
+      } catch {
+        lost()
+        return
+      }
+      if (packet[0] === 'ready' || packet[0] === 'unavailable') sink.status(packet[0])
+      else sink.packet(packet)
+    })
+  }
+  send({ action, ...payload }: Job) {
+    if (!this.worker && action === 'record') this.start(this.sink)
+    if (!this.worker) throw Error('Worker offline')
+    this.worker.stdin.write(JSON.stringify([action, payload]) + '\n')
+  }
+  async dispose() {
+    const proc = this.worker
+    this.worker = undefined
+    if (!proc) return
+    await new Promise<void>((resolve) => {
+      const timeout = setTimeout(() => {
+        proc.kill()
+        resolve()
+      }, 2500)
+      proc.once('close', () => {
+        clearTimeout(timeout)
+        resolve()
+      })
+      proc.stdin.end()
+    })
+  }
+}
+
+export class MockVoiceAdapter implements VoiceService {
+  private sink!: VoiceSink
+  private animation?: NodeJS.Timeout
+  private pending?: NodeJS.Timeout
+  start(sink: VoiceSink) {
+    this.sink = sink
+    sink.status('mock')
+  }
+  private wave(scope: Scope) {
+    const start = Date.now()
+    this.animation = setInterval(() => {
+      const t = (Date.now() - start) * 0.004
+      const pulse = 0.8 + 0.12 * Math.sin(t * 2.1) + 0.08 * Math.sin(t * 4.4)
+      const bins = Array.from({ length: 24 }, (_, i) => {
+        const band = Math.floor(i / 2)
+        const peak = Math.sin(band * 2.67 + t * 1.85 + Math.cos(t + band))
+        return pulse * (0.56 + 0.36 * peak + 0.08 * Math.sin(i * 0.8 + t))
+      })
+      this.sink.packet(['spectrum', bins, scope])
+    }, 50)
+  }
+  send(job: Job) {
+    const { action, session_id, request_id } = job
+    this.dispose()
+    const scope = { session_id, request_id }
+    const emit = this.sink.packet
+    const transcript = '今天想放慢一点节奏，给自己留一段安静的时间。'
+    if (action === 'record') {
+      this.wave(scope)
+      this.pending = setTimeout(() => emit(['partial', transcript.slice(0, 11), scope]), 900)
+    } else if (action === 'stop') {
+      this.pending = setTimeout(
+        () => emit(['review', [{ text: transcript, latency_ms: 850, available: true }], scope]),
+        850,
+      )
+    } else if (action === 'reply') {
+      const { text, play } = job
+      this.pending = setTimeout(() => {
+        const content =
+          text === transcript
+            ? '好呀。先把手边的事情放一放，泡杯茶，听听窗外的声音。'
+            : '我听到了。关于「' + text + '」，你还想聊些什么？'
+        emit(['reply', { content, emotion: 'uncertain', confidence: null, semantic_ms: 0 }, scope])
+        if (!play) {
+          emit(['done', null, scope])
+          return
+        }
+        this.pending = setTimeout(() => {
+          emit(['playback_started', null, scope])
+          this.wave(scope)
+          this.pending = setTimeout(() => {
+            this.dispose()
+            emit(['done', null, scope])
+          }, 4400)
+        }, 400)
+      }, 750)
+    }
+  }
+  dispose() {
+    clearTimeout(this.pending)
+    clearInterval(this.animation)
+  }
+}

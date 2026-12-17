@@ -1,6 +1,6 @@
 # Architecture and contracts
 
-Input -> audio preprocessing -> parallel acoustic and semantic branches -> fusion -> dialogue/LLM -> TTS/UI.
+Input -> audio preprocessing -> parallel acoustic and semantic branches -> fusion -> dialogue/LLM -> TTS.
 
 - Audio: mono 16 kHz waveform, preserve useful amplitude and pause cues. 25 ms frame, 10 ms hop, FFT 512, 40 Mel bands, 13 MFCC coefficients. Traditional features: 26 MFCC, 26 delta, 26 delta-delta, 4 F0, 3 RMS, 2 ZCR, 2 pause = 89 features.
 - Acoustic: compare traditional classifiers and emotion2vec+. Semantic: ASR followed by TF-IDF/logistic regression; BERT optional. Do not feed ASR emotion tags into the text branch.

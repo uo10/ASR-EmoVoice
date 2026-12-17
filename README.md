@@ -2,7 +2,7 @@
 
 ASR-EmoVoice is a course project for Mandarin emotion-aware voice interaction. It combines acoustic cues, such as pitch, energy, and pauses, with the meaning of an automatic speech recognition (ASR) transcript. The planned system uses both signals to adapt a spoken reply and shows where the two emotion predictions agree or diverge.
 
-**Project status.** The pipeline can synthesize dialogue replies locally with Kokoro. The web interface is still pending and `app.py` prints a scaffold status message.
+**Project status.** The pipeline can synthesize dialogue replies locally with Kokoro.
 
 ## Processing flow
 
@@ -41,17 +41,32 @@ cd ASR-EmoVoice
 python -m venv .venv
 ```
 
-Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS or Linux. Then install dependencies and check the scaffold.
+Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS or Linux. Then install dependencies and run the tests.
 
 ```console
 python -m pip install -r requirements.txt
-python -m pytest
-python app.py
+python -m pytest tests
 ```
 
 `requirements.txt` lists initial dependencies. Install compatible versions of PyTorch, torchaudio, and FunASR for your CPU or GPU when developing the model integrations.
 
 Use [`config.yaml`](config.yaml) for shared settings. For optional online services, copy [`.env.example`](.env.example) to a local `.env` and configure your own provider credentials there. Keep credentials, model weights, audio recordings, datasets, and generated results out of Git. `data/metadata.csv` provides the column headers for a manifest. Save populated manifests under `data/processed/` for local use.
+
+## Desktop client
+
+The [Electron client](client/README.md) supports recording, transcript review,
+voice replies and local SQLite conversations. Run `pnpm install` and `pnpm dev`
+from `client/`. Set `EMOVOICE_MODE=mock` for a device-free demo. The client guide
+documents the optional scoped worker protocol, model paths and packaging.
+
+## Speech worker
+
+Install the realtime ASR dependencies with `python -m pip install -r requirements-realtime-asr.txt` and configure local Qwen ASR and FSMN VAD models. Run `python -m interaction.worker` from the repository root to process newline-delimited JSON commands on standard input. Each command is a two-element array containing an action and its payload.
+
+- `["record", {}]` starts microphone capture. Send `["stop", {}]` to finish recording and receive the final transcription in a `review` event.
+- `["reply", {"text": "你好", "history": []}]` generates a reply and starts playback. Send `["stop", {}]` to interrupt speech.
+
+Events are written to standard output. Model logs go to standard error. Set `EMOVOICE_ASR_MODEL_DIR` and `EMOVOICE_VAD_DIR` to override model locations.
 
 ## Offline reply synthesis
 
@@ -86,11 +101,11 @@ backend has no independent pitch control.
 
 | Path | Purpose |
 | --- | --- |
-| `app.py`, `core/` | Entry point, pipeline orchestration, and shared data structures |
+| `core/` | Pipeline orchestration and shared data structures |
 | `audio/`, `acoustic/` | Audio preprocessing, acoustic features, and speech emotion recognition |
 | `semantic/` | Speech transcription and text emotion recognition |
 | `fusion/` | Fixed and adaptive fusion and disagreement detection |
-| `interaction/`, `ui/` | Dialogue, LLM access, speech synthesis, and the planned Gradio interface |
+| `interaction/` | Dialogue, LLM access, speech synthesis, and the Python speech worker |
 | `data/`, `models/` | Local input and model locations with tracked placeholders |
 | `experiments/`, `tests/`, `docs/` | Evaluation, contract checks, and project documentation |
 
@@ -102,7 +117,7 @@ Open feature pull requests against `dev`. Use `dev` for integration and `main` f
 | --- | --- |
 | `feature/fusion` | Project lead. Shared interfaces, fusion, LLM and dialogue, system integration, and fusion evaluation |
 | `feature/acoustic` | Member B. Audio preprocessing, acoustic features and classification, plots, data preparation, and acoustic evaluation |
-| `feature/semantic-interaction` | Member C. ASR, text classification, TTS, UI, README, and text and latency evaluation |
+| `feature/semantic-interaction` | Member C. ASR, text classification, TTS, README, and text and latency evaluation |
 
 Week 1 targets a baseline recording-to-reply flow. Week 2 integrates adaptive fusion and completes the core interaction. Week 3 runs the comparisons and prepares the English report and demo.
 
