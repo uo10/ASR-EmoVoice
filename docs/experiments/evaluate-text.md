@@ -2,11 +2,11 @@
 
 Run [evaluate_text.py](../../experiments/evaluate_text.py) from the repository root. It scores the human transcripts with a local single-turn checkpoint. No audio, ASR service or training step is required.
 
-For paired human and Qwen3-ASR transcripts, see [C2-01 results and reproduction](../report/c2-01.md).
+See [how human and Qwen3-ASR transcripts affect emotion classification](../report/transcript-comparison.md) on the EmotionTalk test set.
 
 ## Run the evaluation
 
-Use an environment with NumPy, scikit-learn, matplotlib and a PyTorch build for your hardware. Install `transformers==4.57.6` for the original checkpoint. The [December study](semantic-macbert-20261211.md) used Python 3.12, PyTorch 2.11.0 with CUDA 12.8 and BF16 autocast.
+Use an environment with NumPy, scikit-learn, matplotlib and a PyTorch build for your hardware. Install `transformers==4.57.6` for the original checkpoint. The [BERT and MacBERT comparison](semantic-macbert-20261211.md) used Python 3.12, PyTorch 2.11.0 with CUDA 12.8 and BF16 autocast.
 
 If you already have the acoustic manifest at `data/processed/metadata.csv`, reuse it. Otherwise generate it from the official text archive. The examples assume the dataset and study exports are next to the repository in `Project/`.
 
@@ -40,15 +40,23 @@ The default output prefix is `experiments/results/macbert_<split>`. A positive l
 
 `inference_ms` sums batch times from tokenization through probability transfer to the CPU. It excludes model loading, manifest processing and file output. CSV `latency_ms` divides each batch time among its nonempty transcripts. JSON `mean_latency_ms` averages over all available samples. Use batch size 1 to measure single-utterance latency.
 
-## Check against the original study
+## Effect of label order on tied predictions
 
-The following run used an RTX 4070 SUPER, batch size 8 and the same seed-42 weights as [the recorded run](../../experiments/summaries/semantic-macbert-20261211/aggregate_metrics.json) under `base_tuned__macro_f1`. Both splits had 100% coverage.
+The seed-42 MacBERT-base model produced a prediction for every utterance on both splits. The [checkpoint results](../../experiments/summaries/semantic-macbert-20261211/aggregate_metrics.json) use the classifier's label order. The evaluator uses the shared label order. Both sets of scores use the same weights, a batch size of 8 and an RTX 4070 SUPER.
 
-| Split | Samples | Accuracy | Macro-F1 | Study accuracy | Study Macro-F1 | Inference (s) |
+| Split | Samples | Accuracy | Macro-F1 | Checkpoint accuracy | Checkpoint Macro-F1 | Inference (s) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | val | 1,908 | 0.525157 | 0.419721 | 0.525157 | 0.419840 | 2.485 |
 | test | 1,929 | 0.475894 | 0.359919 | 0.475376 | 0.359174 | 2.512 |
 
-The weight SHA-256 matched the study export. All 3,837 IDs and gold labels matched the study's per-utterance files after removing the `.json` suffix. The largest absolute difference from softmax of the stored logits was below 1.5 × 10⁻⁷. Taking the argmax in the original checkpoint order reproduced every archived prediction.
+On one utterance in each split, `happy` and `neutral` tied for the highest probability. The checkpoint order favors `neutral`, while the shared order favors `happy`. The validation label was `disgusted`, so accuracy stayed the same. The test label was `happy`, giving the shared order one additional correct prediction.
 
-The shared contract breaks ties in repository order. On one utterance per split, `happy` and `neutral` tied for first. The study chose `neutral` and the shared contract chooses `happy`. The validation truth was `disgusted`, so only the class metrics changed. The test truth was `happy`, so the new evaluation counted one more correct prediction.
+## Compare human and ASR transcripts
+
+The [paired evaluator](../../experiments/evaluate_asr.py) requires the matching WAV files, Qwen3-ASR and the same classifier for both transcript sources. Run it from the repository root after preparing the audio and installing the realtime ASR dependencies.
+
+```console
+python -m experiments.evaluate_asr --split test --batch-size 32 --device cuda:0 --asr-model ../models/Qwen3-ASR-0.6B --checkpoint ../runs/text_emotion/macbert-study-20261211/macbert-s42-lr1.5e-05-half-epoch/best --results-dir experiments/results/transcript-comparison
+```
+
+The evaluator writes `transcripts.csv`, `human_predictions.csv`, `asr_predictions.csv` and `metrics.json`. For CER, it applies Unicode NFKC normalization and case folding, then keeps only letters and numbers. Total character edits across utterances are divided by the total number of reference characters. Empty references contribute insertions. CER is undefined if the entire reference set is empty.

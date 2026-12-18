@@ -1,5 +1,4 @@
 {
-  "base_commit": "aba9830c5ef28ce9262f179b97e5ef8c5bbca66d",
   "typecheck": {
     "exit_code": 0,
     "command": "pnpm typecheck"

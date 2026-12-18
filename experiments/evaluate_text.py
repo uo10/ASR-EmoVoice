@@ -1,4 +1,4 @@
-"""Evaluate single-turn MacBERT on an EmotionTalk split. Owner: C.
+"""Evaluate single-turn MacBERT on an EmotionTalk split.
 
 Usage:
     python experiments/evaluate_text.py --checkpoint models/macbert-base-emotion --split val

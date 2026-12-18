@@ -55,8 +55,7 @@ class EmotionTrainer(Trainer):
         self.model_accepts_loss_kwargs = True
 
     def evaluate(self, *args, **kwargs):
-        # Extra half-epoch evaluations must not perturb dropout/shuffle RNG compared
-        # with the original integer-epoch training trajectory.
+        # Preserve dropout and shuffle random states during mid-epoch evaluation.
         period = getattr(self, "evaluation_rng_period", None)
         if period and self.state.global_step % period:
             python_state, numpy_state = random.getstate(), np.random.get_state()

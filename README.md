@@ -1,8 +1,6 @@
 # ASR-EmoVoice
 
-ASR-EmoVoice is a course project for Mandarin emotion-aware voice interaction. It combines acoustic cues, such as pitch, energy, and pauses, with the meaning of an automatic speech recognition (ASR) transcript. The planned system uses both signals to adapt a spoken reply and shows where the two emotion predictions agree or diverge.
-
-**Project status.** The pipeline can synthesize dialogue replies locally with Kokoro.
+ASR-EmoVoice supports Mandarin voice conversations. Qwen3-ASR transcribes speech, MacBERT estimates emotion from the transcript, and emotion2vec+ analyzes the waveform. The dialogue system uses the available predictions to adapt its reply. Kokoro synthesizes the reply locally.
 
 ## Processing flow
 
@@ -15,7 +13,14 @@ Predictions describe expressive cues in the audio and transcript. They are not a
 
 See [the architecture and interface notes](docs/architecture.md) for the shared data structures and module boundaries.
 
-See [BERT and MacBERT training](docs/experiments/semantic-macbert-20261211.md#reproduce-training) for the EmotionTalk split, training presets and checkpoint loading commands.
+## Text emotion results
+
+On 1,929 EmotionTalk test utterances, the seed-42 MacBERT-base model achieved 47.59% accuracy with human transcripts and 46.50% with Qwen3-ASR transcripts. The character error rate was 7.25%.
+
+- [BERT and MacBERT accuracy and latency](docs/experiments/semantic-macbert-20261211.md)
+- [Human and ASR transcript comparison](docs/report/transcript-comparison.md)
+- [Desktop client and voice model results](docs/report/desktop-voice-results.md)
+- [Training guide](docs/experiments/train-text.md) and [evaluation guide](docs/experiments/evaluate-text.md)
 
 ## Emotion label contract
 
@@ -110,18 +115,6 @@ backend has no independent pitch control.
 | `interaction/` | Dialogue, LLM access, speech synthesis, and the Python speech worker |
 | `data/`, `models/` | Local input and model locations with tracked placeholders |
 | `experiments/`, `tests/`, `docs/` | Evaluation, contract checks, and project documentation |
-
-## Team workflow
-
-Open feature pull requests against `dev`. Use `dev` for integration and `main` for stable checkpoints.
-
-| Branch | Primary responsibility |
-| --- | --- |
-| `feature/fusion` | Project lead. Shared interfaces, fusion, LLM and dialogue, system integration, and fusion evaluation |
-| `feature/acoustic` | Member B. Audio preprocessing, acoustic features and classification, plots, data preparation, and acoustic evaluation |
-| `feature/semantic-interaction` | Member C. ASR, text classification, TTS, README, and text and latency evaluation |
-
-Week 1 targets a baseline recording-to-reply flow. Week 2 integrates adaptive fusion and completes the core interaction. Week 3 runs the comparisons and prepares the English report and demo.
 
 ## Evaluation plan
 

@@ -74,7 +74,7 @@ def test_rejects_incomplete_scores_even_when_sum_is_one(missing):
     del scores[missing]
     backend.score.return_value = scores
 
-    with pytest.raises(ValueError, match="全部七类"):
+    with pytest.raises(ValueError, match="all seven emotions"):
         predict_text("你好", backend=backend)
 
 

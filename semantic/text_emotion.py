@@ -62,7 +62,7 @@ def _result(scores: Mapping[str, float] | None, latency_ms: float) -> EmotionRes
         )
 
     if scores.keys() != set(DATASET_LABELS):
-        raise ValueError(f"语义模型必须提供全部七类情绪概率，实际收到：{tuple(scores)}")
+        raise ValueError(f"Expected scores for all seven emotions, received {tuple(scores)}")
     probabilities = validate_distribution(
         np.array([scores[label] for label in DATASET_LABELS]), "text.probabilities"
     )

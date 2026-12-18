@@ -10,7 +10,7 @@ from core.schemas import DATASET_LABELS
 from scripts.prepare_emotiontalk import split_of
 from semantic.text_emotion import _clean_text
 
-# Historical head order matters for seeded classifier initialization.
+# Keep neutral first so seeded initialization assigns the same weights to each label.
 LABELS = ("neutral", *(label for label in DATASET_LABELS if label != "neutral"))
 LABEL_TO_ID = {label: i for i, label in enumerate(LABELS)}
 
