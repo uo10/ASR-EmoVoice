@@ -1,6 +1,31 @@
-import numpy as np
+import json
+from unittest.mock import Mock, call
 
-from semantic.text_emotion import predict_text
+import numpy as np
+import pytest
+
+from core.schemas import DATASET_LABELS
+from semantic import macbert, text_emotion
+from semantic.text_emotion import predict_text, predict_text_batch
+
+
+def one_hot_scores(winner):
+    return {label: float(label == winner) for label in reversed(DATASET_LABELS)}
+
+
+@pytest.mark.parametrize("winner", DATASET_LABELS)
+def test_one_hot_maps_to_fusion_index(winner):
+    backend = Mock()
+    backend.score.return_value = one_hot_scores(winner)
+
+    result = predict_text("测试语句", backend=backend)
+
+    expected = np.zeros(7)
+    expected[DATASET_LABELS.index(winner)] = 1.0
+    np.testing.assert_array_equal(result.probabilities, expected)
+    assert result.label == winner
+    assert result.confidence == 1.0
+    assert result.available
 
 
 def test_reorders_experiment_scores_by_label():
@@ -27,12 +52,85 @@ def test_reorders_experiment_scores_by_label():
     assert result.available
 
 
-def test_tags_only_transcript_does_not_load_model(monkeypatch, tmp_path):
-    monkeypatch.setenv("EMOVOICE_TEXT_EMOTION_MODEL_DIR", str(tmp_path / "missing"))
+@pytest.mark.parametrize("text", ["", " \t\n", "[laughing] [crying]"])
+def test_empty_transcript_does_not_load_model(monkeypatch, text):
+    loader = Mock()
+    monkeypatch.setattr(text_emotion, "_load_backend", loader)
 
-    result = predict_text("[laughing] [crying]")
+    result = predict_text(text)
 
+    loader.assert_not_called()
     assert not result.available
     assert result.label == "uncertain"
     assert result.probabilities is None
     assert result.confidence == 0.0
+    assert result.quality == 0.0
+
+
+@pytest.mark.parametrize("missing", ["surprised", "disgusted", "fearful"])
+def test_rejects_incomplete_scores_even_when_sum_is_one(missing):
+    backend = Mock()
+    scores = one_hot_scores("neutral")
+    del scores[missing]
+    backend.score.return_value = scores
+
+    with pytest.raises(ValueError, match="全部七类"):
+        predict_text("你好", backend=backend)
+
+
+def test_rejects_four_class_checkpoint_before_loading_weights(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    config = {"model_type": "bert", "id2label": dict(enumerate(DATASET_LABELS[:4]))}
+    (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="id2label"):
+        macbert.MacBERTEmotion(tmp_path, device="cpu")
+
+
+def test_reuses_model_across_predictions(monkeypatch, tmp_path):
+    factory = Mock()
+    factory.return_value.score.side_effect = [
+        one_hot_scores("happy"),
+        one_hot_scores("sad"),
+    ]
+    monkeypatch.setenv("EMOVOICE_TEXT_EMOTION_MODEL_DIR", str(tmp_path))
+    monkeypatch.setattr(macbert, "MacBERTEmotion", factory)
+    text_emotion._load_backend.cache_clear()
+    try:
+        assert predict_text("真开心").label == "happy"
+        assert predict_text("好难过").label == "sad"
+        factory.assert_called_once_with(tmp_path.resolve())
+        assert factory.return_value.score.call_args_list == [
+            call("真开心"),
+            call("好难过"),
+        ]
+    finally:
+        text_emotion._load_backend.cache_clear()
+
+
+def test_batch_preserves_empty_turns_and_new_emotions():
+    backend = Mock()
+    backend.score_batch.return_value = [
+        one_hot_scores(label) for label in ("surprised", "disgusted", "fearful")
+    ]
+    results = predict_text_batch(
+        ["[laughing]真的？", "", "真恶心", "[crying]", "我害怕"], backend=backend
+    )
+
+    backend.score_batch.assert_called_once_with(["真的？", "真恶心", "我害怕"])
+    assert [result.label for result in results] == [
+        "surprised",
+        "uncertain",
+        "disgusted",
+        "uncertain",
+        "fearful",
+    ]
+    assert [result.available for result in results] == [True, False, True, False, True]
+
+
+def test_batch_rejects_missing_prediction():
+    backend = Mock()
+    backend.score_batch.return_value = [one_hot_scores("happy")]
+    with pytest.raises(ValueError, match="one score distribution"):
+        predict_text_batch(["你好", "再见"], backend=backend)
