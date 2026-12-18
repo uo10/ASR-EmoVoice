@@ -1,0 +1,67 @@
+{
+  "typecheck": {
+    "exit_code": 0,
+    "command": "pnpm typecheck"
+  },
+  "vitest": {
+    "version": "4.1.12",
+    "passed": 5,
+    "failed": 0,
+    "pending": 0,
+    "tests": [
+      {
+        "name": "XState voice interaction requires a second confirmation, ignores empty text, repeated clicks and out-of-order events",
+        "status": "passed",
+        "duration_ms": 4.853
+      },
+      {
+        "name": "XState voice interaction invalidates the scope after cancellation and recovers on errors",
+        "status": "passed",
+        "duration_ms": 1.538
+      },
+      {
+        "name": "validates scoped FFT and refuses fabricated or inconsistent emotion results",
+        "status": "passed",
+        "duration_ms": 4.323
+      },
+      {
+        "name": "isolates SQLite history, accepts a single reply and drops late packets after switching",
+        "status": "passed",
+        "duration_ms": 2.347
+      },
+      {
+        "name": "recovers from a lost or stalled worker and releases timers",
+        "status": "passed",
+        "duration_ms": 2.753
+      }
+    ]
+  },
+  "playwright": {
+    "version": "1.66.0",
+    "live_test": true,
+    "stats": {
+      "startTime": "2026-12-18T11:04:12.092Z",
+      "duration": 58844.066,
+      "expected": 2,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "tests": [
+      {
+        "file": "app.spec.ts",
+        "id": "c31ff144dc4fee3acd0a-320831cb71dbd6e28104",
+        "status": "passed",
+        "duration_ms": 34644,
+        "retry": 0
+      },
+      {
+        "file": "python.spec.ts",
+        "id": "874b6a89a86b021200a4-492a97d2930457a569e3",
+        "status": "passed",
+        "duration_ms": 23803,
+        "retry": 0
+      }
+    ]
+  }
+}

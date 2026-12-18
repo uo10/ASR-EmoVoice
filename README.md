@@ -1,8 +1,6 @@
 # ASR-EmoVoice
 
-ASR-EmoVoice is a course project for Mandarin emotion-aware voice interaction. It combines acoustic cues, such as pitch, energy, and pauses, with the meaning of an automatic speech recognition (ASR) transcript. The planned system uses both signals to adapt a spoken reply and shows where the two emotion predictions agree or diverge.
-
-**Project status.** The scaffold defines shared interfaces and development entry points. Model inference, training, fusion, the interface, and external service integration are pending. `app.py` prints a scaffold status message.
+ASR-EmoVoice supports Mandarin voice conversations. Qwen3-ASR transcribes speech, MacBERT estimates emotion from the transcript, and emotion2vec+ analyzes the waveform. The dialogue system uses the available predictions to adapt its reply. Kokoro synthesizes the reply locally.
 
 ## Processing flow
 
@@ -14,6 +12,15 @@ ASR-EmoVoice is a course project for Mandarin emotion-aware voice interaction. I
 Predictions describe expressive cues in the audio and transcript. They are not a diagnosis of the speaker's actual mental state, and the dialogue layer treats them as tentative context.
 
 See [the architecture and interface notes](docs/architecture.md) for the shared data structures and module boundaries.
+
+## Text emotion results
+
+On 1,929 EmotionTalk test utterances, the seed-42 MacBERT-base model achieved 47.59% accuracy with human transcripts and 46.50% with Qwen3-ASR transcripts. The character error rate was 7.25%.
+
+- [BERT and MacBERT accuracy and latency](docs/experiments/semantic-macbert-20261211.md)
+- [Human and ASR transcript comparison](docs/report/transcript-comparison.md)
+- [Desktop client and voice model results](docs/report/desktop-voice-results.md)
+- [Training guide](docs/experiments/train-text.md) and [evaluation guide](docs/experiments/evaluate-text.md)
 
 ## Emotion label contract
 
@@ -41,41 +48,73 @@ cd ASR-EmoVoice
 python -m venv .venv
 ```
 
-Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS or Linux. Then install dependencies and check the scaffold.
+Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS or Linux. Then install dependencies and run the tests.
 
 ```console
 python -m pip install -r requirements.txt
-python -m pytest
-python app.py
+python -m pytest tests
 ```
 
 `requirements.txt` lists initial dependencies. Install compatible versions of PyTorch, torchaudio, and FunASR for your CPU or GPU when developing the model integrations.
 
 Use [`config.yaml`](config.yaml) for shared settings. For optional online services, copy [`.env.example`](.env.example) to a local `.env` and configure your own provider credentials there. Keep credentials, model weights, audio recordings, datasets, and generated results out of Git. `data/metadata.csv` provides the column headers for a manifest. Save populated manifests under `data/processed/` for local use.
 
+## Desktop client
+
+The [Electron client](client/README.md) supports recording, transcript review,
+voice replies and local SQLite conversations. Run `pnpm install` and `pnpm dev`
+from `client/`. Set `EMOVOICE_MODE=mock` for a device-free demo. The client guide
+documents the optional scoped worker protocol, model paths and packaging.
+
+## Speech worker
+
+Install the realtime ASR dependencies with `python -m pip install -r requirements-realtime-asr.txt` and configure local Qwen ASR and FSMN VAD models. Run `python -m interaction.worker` from the repository root to process newline-delimited JSON commands on standard input. Each command is a two-element array containing an action and its payload.
+
+- `["record", {}]` starts microphone capture. Send `["stop", {}]` to finish recording and receive the final transcription in a `review` event.
+- `["reply", {"text": "你好", "history": []}]` generates a reply and starts playback. Send `["stop", {}]` to interrupt speech.
+
+Events are written to standard output. Model logs go to standard error. Set `EMOVOICE_ASR_MODEL_DIR` and `EMOVOICE_VAD_DIR` to override model locations.
+
+## Offline reply synthesis
+
+Run these commands from the repository root after installing the dependencies.
+
+```console
+python scripts/download_kokoro.py
+python -c "from interaction.tts import synthesize; print(synthesize('你好，今天过得怎么样？'))"
+```
+
+The first command downloads and verifies the Kokoro v1.1 INT8 bundle. The second
+prints the path of a playable mono PCM WAV. No LLM key or GPU is required.
+The CPU engine loads on first use and is shared across turns.
+
+`process_audio()` passes the completed LLM or fallback reply to `synthesize()`.
+Read `result.audio_path` for playback. If synthesis fails, this field is
+`None` and `result.reply` still contains the text. The caller should remove
+the temporary WAV after playback or when clearing the session.
+
+Set these environment variables in the launching process to override defaults.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `EMOVOICE_TTS_MODEL_DIR` | `models/kokoro-int8-multi-lang-v1_1` | Extracted model directory |
+| `EMOVOICE_TTS_SPEAKER_ID` | `3` | [Speaker ID](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html), for example 3 or 58 for Mandarin |
+
+For slower speech use `synthesize(reply, rate="-10%")`. Supported rates range
+from `-50%` to `+100%`. Keep `pitch` at its default `+0Hz` because this
+backend has no independent pitch control.
+
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
-| `app.py`, `core/` | Entry point, pipeline orchestration, and shared data structures |
+| `core/` | Pipeline orchestration and shared data structures |
 | `audio/`, `acoustic/` | Audio preprocessing, acoustic features, and speech emotion recognition |
 | `semantic/` | Speech transcription and text emotion recognition |
 | `fusion/` | Fixed and adaptive fusion and disagreement detection |
-| `interaction/`, `ui/` | Dialogue, LLM access, speech synthesis, and the planned Gradio interface |
+| `interaction/` | Dialogue, LLM access, speech synthesis, and the Python speech worker |
 | `data/`, `models/` | Local input and model locations with tracked placeholders |
 | `experiments/`, `tests/`, `docs/` | Evaluation, contract checks, and project documentation |
-
-## Team workflow
-
-Open feature pull requests against `dev`. Use `dev` for integration and `main` for stable checkpoints.
-
-| Branch | Primary responsibility |
-| --- | --- |
-| `feature/fusion` | Project lead. Shared interfaces, fusion, LLM and dialogue, system integration, and fusion evaluation |
-| `feature/acoustic` | Member B. Audio preprocessing, acoustic features and classification, plots, data preparation, and acoustic evaluation |
-| `feature/semantic-interaction` | Member C. ASR, text classification, TTS, UI, README, and text and latency evaluation |
-
-Week 1 targets a baseline recording-to-reply flow. Week 2 integrates adaptive fusion and completes the core interaction. Week 3 runs the comparisons and prepares the English report and demo.
 
 ## Evaluation plan
 

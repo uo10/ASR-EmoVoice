@@ -1,0 +1,5 @@
+-r requirements.txt
+qwen-asr==0.0.6
+funasr==1.4.29
+sounddevice>=0.5,<1
+soxr>=0.5,<2

@@ -4,7 +4,7 @@
 
     path -> preprocess -> acoustic branch
                        -> ASR -> text branch
-         -> fixed fusion -> dialogue -> TTS
+         -> configured fusion and rejection -> dialogue -> TTS
 
 Design rules from ``docs/architecture.md``:
 
@@ -18,19 +18,20 @@ Design rules from ``docs/architecture.md``:
 - Session history is passed in by the caller and never stored at module level,
   so two sessions cannot leak into each other.
 
-Member modules that are not implemented yet (B's ``predict_acoustic``, C's
-``transcribe``, ``predict_text`` and ``synthesize``) are called through the
-public contract. Their ``NotImplementedError`` is caught by the same degradation
-path as any other failure, so the pipeline runs end to end with a mocked
-acoustic and text branch and reports the real ones as unavailable until they
-land.
+File input and reviewed desktop turns share process_turn. The desktop worker
+owns optional playback so a reviewed turn never runs ASR or TTS twice.
 """
 
 from __future__ import annotations
 
 import time
+from concurrent.futures import CancelledError
 from dataclasses import dataclass
+from pathlib import Path
+from threading import Event
 from typing import Callable, Generic, TypeVar
+
+import yaml
 
 from core.schemas import (
     UNCERTAIN_LABEL,
@@ -40,7 +41,8 @@ from core.schemas import (
     FusionResult,
     InteractionResult,
 )
-from fusion.static_fusion import fuse_emotions
+from fusion import adaptive_fusion, static_fusion
+from fusion.conflict_detection import mark_uncertain, should_reject
 from interaction.dialogue import EMPTY_TRANSCRIPT_REPLY, generate_reply
 
 T = TypeVar("T")
@@ -120,7 +122,7 @@ def uncertain_fusion() -> FusionResult:
 
 def _acoustic_stage(audio: AudioSample) -> EmotionResult:
     """Run the acoustic branch through the public contract."""
-    from acoustic.traditional_ser import predict_acoustic
+    from acoustic.pretrained_ser import predict_acoustic
 
     return predict_acoustic(audio)
 
@@ -169,9 +171,7 @@ def process_audio(path: str, history: list | None = None) -> InteractionResult:
             audio_path=None,
         )
 
-    preprocess_outcome = _run_stage(
-        "preprocess", lambda: _preprocess(path)
-    )
+    preprocess_outcome = _run_stage("preprocess", lambda: _preprocess(path))
     if not preprocess_outcome.ok or preprocess_outcome.value is None:
         return InteractionResult(
             asr=unavailable_asr(preprocess_outcome.latency_ms),
@@ -182,36 +182,69 @@ def process_audio(path: str, history: list | None = None) -> InteractionResult:
             audio_path=None,
         )
 
-    audio = preprocess_outcome.value
-    if audio is None:
-        return InteractionResult(
-            asr=unavailable_asr(preprocess_outcome.latency_ms),
-            acoustic=unavailable_emotion(preprocess_outcome.latency_ms),
-            semantic=unavailable_emotion(preprocess_outcome.latency_ms),
-            fusion=uncertain_fusion(),
-            reply=UNREADABLE_AUDIO_REPLY,
-            audio_path=None,
+    return process_turn(preprocess_outcome.value, history, synthesize=True)
+
+
+CONFIG_PATH = Path(__file__).resolve().parents[1] / "config.yaml"
+
+
+def _fuse(acoustic: EmotionResult, semantic: EmotionResult) -> FusionResult:
+    config = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))["fusion"]
+    mode = config.get("mode", "fixed")
+    if mode == "adaptive":
+        result = adaptive_fusion.fuse_emotions(
+            acoustic, semantic, epsilon=config["epsilon"]
         )
+    elif mode == "fixed":
+        result = static_fusion.fuse_emotions(
+            acoustic, semantic, alpha=config["fixed_acoustic_weight"]
+        )
+    else:
+        raise ValueError(f"Unknown fusion mode: {mode}")
+    if should_reject(
+        result,
+        confidence_threshold=config.get("rejection_threshold"),
+        conflict_threshold=config.get("conflict_threshold"),
+    ):
+        return mark_uncertain(result)
+    return result
 
-    # Acoustic branch and ASR both consume the waveform and are independent.
-    acoustic_outcome = _run_stage("acoustic", lambda: _acoustic_stage(audio))
-    asr_outcome = _run_stage("asr", lambda: _asr_stage(audio))
 
-    acoustic = (
-        acoustic_outcome.value
-        if acoustic_outcome.value is not None
-        else unavailable_emotion(acoustic_outcome.latency_ms)
-    )
-    asr = (
-        asr_outcome.value
-        if asr_outcome.value is not None
-        else unavailable_asr(asr_outcome.latency_ms)
-    )
+def process_turn(
+    audio: AudioSample | None,
+    history: list | None = None,
+    *,
+    reviewed_text: str | None = None,
+    synthesize: bool = False,
+    on_analysis: Callable[[EmotionResult, EmotionResult, FusionResult], None]
+    | None = None,
+    cancelled: Event | None = None,
+) -> InteractionResult:
+    """Run a preprocessed or reviewed turn. Even an empty correction overrides ASR."""
 
+    def check_cancelled():
+        if cancelled is not None and cancelled.is_set():
+            raise CancelledError()
+
+    check_cancelled()
+    acoustic = unavailable_emotion()
+    if audio is not None:
+        outcome = _run_stage("acoustic", lambda: _acoustic_stage(audio))
+        acoustic = outcome.value or unavailable_emotion(outcome.latency_ms)
+    check_cancelled()
+    if reviewed_text is not None:
+        asr = ASRResult(text=reviewed_text)
+    elif audio is not None:
+        recognition = _run_stage("asr", lambda: _asr_stage(audio))
+        asr = recognition.value or unavailable_asr(recognition.latency_ms)
+    else:
+        asr = unavailable_asr()
+
+    check_cancelled()
     # The text branch only runs on a real transcript. A failed ASR must not be
     # papered over with an empty or guessed string.
-    transcript = (asr.text or "").strip()
-    if asr.available and transcript:
+    transcript = (asr.text or "").strip() if asr.available else ""
+    if transcript:
         text_outcome = _run_stage("text", lambda: _text_stage(transcript))
         semantic = (
             text_outcome.value
@@ -221,7 +254,11 @@ def process_audio(path: str, history: list | None = None) -> InteractionResult:
     else:
         semantic = unavailable_emotion(asr.latency_ms)
 
-    fusion = fuse_emotions(acoustic, semantic)
+    check_cancelled()
+    fusion = _fuse(acoustic, semantic)
+    if on_analysis is not None:
+        on_analysis(acoustic, semantic, fusion)
+    check_cancelled()
 
     if not transcript:
         reply = EMPTY_TRANSCRIPT_REPLY if asr.available else NO_TRANSCRIPT_REPLY
@@ -229,7 +266,8 @@ def process_audio(path: str, history: list | None = None) -> InteractionResult:
         reply = generate_reply(transcript, fusion, history)
 
     audio_path = None
-    if reply:
+    check_cancelled()
+    if synthesize and reply:
         tts_outcome = _run_stage("tts", lambda: _tts_stage(reply))
         if tts_outcome.value:
             audio_path = tts_outcome.value

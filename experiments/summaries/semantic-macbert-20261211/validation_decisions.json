@@ -1,0 +1,24 @@
+{
+  "macbert-large": {
+    "learning_rate": 1.5e-05,
+    "selection_run": "macbert-large-s42-lr1.5e-05-half-epoch",
+    "locked_utc": "2026-12-11T08:32:06.033627+00:00",
+    "validation": {
+      "eval_accuracy": 0.5136268343815513,
+      "eval_macro_f1": 0.4240082281019548,
+      "epoch": 4.0,
+      "step": 1928
+    }
+  },
+  "macbert": {
+    "learning_rate": 1.5e-05,
+    "selection_run": "macbert-s42-lr1.5e-05-half-epoch",
+    "locked_utc": "2026-12-11T09:09:26.735557+00:00",
+    "validation": {
+      "eval_accuracy": 0.5251572327044025,
+      "eval_macro_f1": 0.41984049208388324,
+      "epoch": 3.500259470679813,
+      "step": 1687
+    }
+  }
+}
