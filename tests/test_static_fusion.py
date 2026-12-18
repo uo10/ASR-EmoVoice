@@ -16,6 +16,7 @@ from core.schemas import (
     validate_distribution,
 )
 from fusion.static_fusion import DEFAULT_ACOUSTIC_WEIGHT, fuse_emotions
+from fusion.conflict_detection import JS_MAX, js_divergence
 
 
 def make_result(probabilities, *, available: bool = True, latency_ms: float = 0.0):
@@ -319,12 +320,29 @@ def test_weights_are_legal_for_all_valid_alpha():
         assert fused.acoustic_weight + fused.text_weight == pytest.approx(1.0)
 
 
-def test_conflict_score_is_placeholder_when_comparable():
-    # Conflict detection lives in fusion/conflict_detection.py; until it is
-    # wired in, the score is a 0.0 placeholder.
+def test_conflict_score_is_zero_for_identical_branches():
+    # Two identical distributions cannot disagree, so JS is exactly 0.
     fused = fuse_emotions(make_result(uniform()), make_result(uniform()))
 
-    assert fused.conflict_score == 0.0
+    assert fused.conflict_score == pytest.approx(0.0, abs=1e-12)
+
+
+def test_conflict_score_is_computed_for_two_branch_fusion():
+    fused = fuse_emotions(make_result(uniform()), make_result(one_hot("happy")))
+
+    # Uniform vs one-hot is a real disagreement; the value must be positive and
+    # within the JS range.
+    assert 0.0 < fused.conflict_score
+    assert fused.conflict_score <= JS_MAX
+
+
+def test_conflict_score_matches_js_divergence():
+    acoustic = np.array([0.5, 0.25, 0.125, 0.125, 0.0, 0.0, 0.0])
+    text = one_hot("angry")
+
+    fused = fuse_emotions(make_result(acoustic), make_result(text))
+
+    assert fused.conflict_score == pytest.approx(js_divergence(acoustic, text))
 
 
 def test_inputs_are_not_mutated():

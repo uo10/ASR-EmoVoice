@@ -27,7 +27,7 @@ See [BERT and MacBERT training](docs/experiments/semantic-macbert-20261211.md#re
 | Class count | `NUM_CLASSES = len(DATASET_LABELS)`, currently 7 |
 | Probability vector | Shape `(NUM_CLASSES,)`, finite, nonnegative, sum to 1 within `1e-6` |
 | Label vs. vector | `label` equals the argmax; ties resolve to the earliest label in `DATASET_LABELS` |
-| Confidence | The maximum probability; entropy-based confidence is computed separately in fusion |
+| Confidence | The maximum probability, i.e. the native probability of the predicted label before any renormalisation. For a backend that emits exactly the seven labels this is `max(probabilities)`; a backend that also emits out-of-scope labels reports `known_mass * max(probabilities)`, so a prediction that only half covers the taxonomy cannot claim high confidence. Entropy-based confidence is computed separately in fusion |
 | Unavailable or rejected | `available=False`, `probabilities=None`, `label="uncertain"`, `confidence=0` |
 | `uncertain` | A status only. It is never a training class and never a probability column |
 
