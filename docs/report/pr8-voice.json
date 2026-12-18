@@ -1,0 +1,44 @@
+{
+  "transcript_characters": 27,
+  "labels": [
+    "happy",
+    "sad",
+    "angry",
+    "neutral",
+    "surprised",
+    "disgusted",
+    "fearful"
+  ],
+  "semantic": {
+    "probabilities": [
+      0.01622012071311474,
+      0.025717971846461296,
+      0.2617794871330261,
+      0.5206106901168823,
+      0.08215165138244629,
+      0.0559542141854763,
+      0.03756588324904442
+    ],
+    "label": "neutral",
+    "confidence": 0.5206106901168823,
+    "latency_ms": 10.646299997461028,
+    "available": true,
+    "quality": 1.0
+  },
+  "acoustic_available": false,
+  "input_sha256": "cd1a89728581754ecae5c1c42fb2c2bfa0a69ce13e0ac65032563fb60e6c739b",
+  "events": [
+    "ready",
+    "partial",
+    "review",
+    "analysis",
+    "reply",
+    "playback_started",
+    "done"
+  ],
+  "capture_fft_frames": 57,
+  "playback_fft_frames": 168,
+  "pcm_samples": 200695,
+  "sample_rate_hz": 24000,
+  "peak": 0.4541015625
+}
