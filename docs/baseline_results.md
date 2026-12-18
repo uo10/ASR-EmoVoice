@@ -47,21 +47,25 @@ P1 uses slice [0:78]; P2 and P3 use the full [0:89].
 
 9.6× imbalance between neutral (858) and fearful (89) on the test split. The train split shows 7.7× (neutral 41.1% vs fearful 5.3%).
 
+> **Source of these counts.** The table is computed independently from the split metadata, not copied from a model run. `evaluate_ser.py` exports the same information as `accepted_metrics.per_class_support` in its metrics JSON; that accepted subset equals these counts minus the rejected samples in each class (16 in total for P4).
+
 ## 4. Overview Metrics
 
-| Pipeline | val Macro-F1 | test Acc | test Macro-F1 | test Weighted-F1 | Coverage |
-|---|---:|---:|---:|---:|---:|
-| **P1** 78-dim MFCC + SVM | 0.2102 | 0.2068 | 0.1843 | 0.2180 | 100% |
-| **P2** 89-dim Full + SVM | 0.2123 | 0.2100 | **0.1843** | 0.2231 | 100% |
-| **P3** 89-dim Full + RF | 0.1323 | 0.4546 | 0.1320 | 0.3234 | 100% |
-| **P4** emotion2vec+ zero-shot | — | 0.3262 | **0.2017** | 0.3201 | 99.2% (16 rejected) |
-| Always-predict-neutral | — | 0.4448 | 0.0880 | — | 100% |
+| Pipeline | val Macro-F1 | test Acc | test Macro-F1 | test Weighted-F1 | Full-set Acc | Full-set Macro-F1 | Coverage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **P1** 78-dim MFCC + SVM | 0.2102 | 0.2068 | 0.1843 | 0.2180 | 0.2068 | 0.1843 | 100% |
+| **P2** 89-dim Full + SVM | 0.2123 | 0.2100 | **0.1843** | 0.2231 | 0.2100 | **0.1843** | 100% |
+| **P3** 89-dim Full + RF | 0.1323 | 0.4546 | 0.1320 | 0.3234 | 0.4546 | 0.1320 | 100% |
+| **P4** emotion2vec+ zero-shot | — | 0.3262 | **0.2017** | 0.3201 | 0.3235 | **0.2010** | 99.2% (16 rejected) |
+| Always-predict-neutral | — | 0.4448 | 0.0880 | — | 0.4448 | 0.0880 | 100% |
+
+> **Full-set scoring.** `test Acc` / `test Macro-F1` / `test Weighted-F1` are accepted-only: they are computed after dropping unavailable samples. The `Full-set` columns divide by all 1,929 test samples instead: each rejected sample counts as an error in Accuracy, and as a false negative for its true class (never a false positive) in Macro-F1. P1–P3 have 100% coverage, so both column pairs coincide. P4 rejects 16 samples (neutral 9, fearful 2, disgusted 2, happy 1, angry 1, surprised 1), so its accepted-only Acc 32.62% drops to 32.35% on the full set; only the full-set columns are directly comparable with the 100%-coverage rows.
 
 > The always-neutral floor is **Macro-F1 0.0880** (neutral F1 0.6157 contributes 1/7; the other six classes are 0). Its macro recall (UA) is exactly 1/7 = 0.1429 — earlier revisions of this document reported that UA value as the Macro-F1.
 
 **Observations:**
 
-- emotion2vec+ zero-shot has the best Macro-F1 (0.2017) despite being fully frozen and speaker-independent.
+- emotion2vec+ zero-shot has the best Macro-F1 (0.2017 accepted-only, 0.2010 on the full set) despite being fully frozen and speaker-independent.
 - 78-dim and 89-dim SVM have **identical** Macro-F1 (0.1843) — the extra 11 dims (F0/RMS/ZCR/Pause) contribute nothing at this stage.
 - Against the true floor (0.0880), SVM's 0.1843 is **2.1×**: the traditional pipeline carries real but weak signal rather than sitting below a majority-class baseline.
 - RF has the highest raw Accuracy (45.5%), but its Macro-F1 (0.1320) is only **+0.044 above the always-neutral floor** (0.0880) while leaving 4 of 7 classes at zero recall — see per-class breakdown below.
@@ -102,7 +106,7 @@ The `class_weight='balanced_subsample'` strategy, which rebalances every bootstr
 
 Best Macro-F1 at 0.202. The 7-level hierarchy is resolved by prompt-engineering class embeddings; no gradient update is performed. Limitations:
 
-- 16 samples rejected (coverage 99.2%) because the 9-level emotion2vec taxonomy could not be cleanly mapped to our 7 EmotionTalk labels
+- 16 samples rejected (coverage 99.2%) because the 9-level emotion2vec taxonomy could not be cleanly mapped to our 7 EmotionTalk labels; they are counted as errors in full-set Accuracy (32.35% vs 32.62% accepted-only)
 - Performance gap vs. published fine-tuned numbers (~62%) is expected: zero-shot, speaker-independent, and 7-way fine-grained classification is fundamentally harder
 - angry and neutral are the strongest classes (F1 0.39 / 0.46); fearful is the weakest (0.04)
 
