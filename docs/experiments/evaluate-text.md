@@ -2,6 +2,8 @@
 
 Run [evaluate_text.py](../../experiments/evaluate_text.py) from the repository root. It scores the human transcripts with a local single-turn checkpoint. No audio, ASR service or training step is required.
 
+For paired human and Qwen3-ASR transcripts, see [C2-01 results and reproduction](../report/c2-01.md).
+
 ## Run the evaluation
 
 Use an environment with NumPy, scikit-learn, matplotlib and a PyTorch build for your hardware. Install `transformers==4.57.6` for the original checkpoint. The [December study](semantic-macbert-20261211.md) used Python 3.12, PyTorch 2.11.0 with CUDA 12.8 and BF16 autocast.

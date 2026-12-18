@@ -1,0 +1,111 @@
+{
+  "split": "test",
+  "total": 1929,
+  "batch_size": 32,
+  "asr_model": "Qwen3-ASR-0.6B",
+  "checkpoint": "macbert-s42-lr1.5e-05-half-epoch/best",
+  "human": {
+    "reference_chars": 40845,
+    "edits": 0,
+    "cer": 0.0,
+    "empty_references": 0,
+    "empty_hypotheses": 0,
+    "available": 1929,
+    "coverage": 1.0,
+    "full_accuracy": 0.4758942457231726,
+    "full_macro_f1": 0.36001480050727447,
+    "accepted_metrics": {
+      "accuracy": 0.4758942457231726,
+      "macro_f1": 0.36001480050727447,
+      "weighted_f1": 0.4644860171080368,
+      "per_class_precision": {
+        "happy": 0.4161073825503356,
+        "sad": 0.24107142857142858,
+        "angry": 0.43891402714932126,
+        "neutral": 0.5542986425339367,
+        "surprised": 0.47035573122529645,
+        "disgusted": 0.29411764705882354,
+        "fearful": 0.2909090909090909
+      },
+      "per_class_recall": {
+        "happy": 0.33513513513513515,
+        "sad": 0.2523364485981308,
+        "angry": 0.5739644970414202,
+        "neutral": 0.5710955710955711,
+        "surprised": 0.5042372881355932,
+        "disgusted": 0.08620689655172414,
+        "fearful": 0.1797752808988764
+      },
+      "per_class_f1": {
+        "happy": 0.3712574850299401,
+        "sad": 0.2465753424657534,
+        "angry": 0.49743589743589745,
+        "neutral": 0.5625717566016073,
+        "surprised": 0.4867075664621677,
+        "disgusted": 0.13333333333333333,
+        "fearful": 0.2222222222222222
+      },
+      "per_class_support": {
+        "happy": 185,
+        "sad": 107,
+        "angry": 338,
+        "neutral": 858,
+        "surprised": 236,
+        "disgusted": 116,
+        "fearful": 89
+      }
+    }
+  },
+  "asr": {
+    "reference_chars": 40845,
+    "edits": 2963,
+    "cer": 0.07254253886644632,
+    "empty_references": 0,
+    "empty_hypotheses": 1,
+    "available": 1928,
+    "coverage": 0.9994815966822188,
+    "full_accuracy": 0.46500777604976673,
+    "full_macro_f1": 0.3433345560505091,
+    "accepted_metrics": {
+      "accuracy": 0.46524896265560167,
+      "macro_f1": 0.34348282501040234,
+      "weighted_f1": 0.4501344894192916,
+      "per_class_precision": {
+        "happy": 0.3888888888888889,
+        "sad": 0.25892857142857145,
+        "angry": 0.44243792325056436,
+        "neutral": 0.5389408099688473,
+        "surprised": 0.3756906077348066,
+        "disgusted": 0.4411764705882353,
+        "fearful": 0.27450980392156865
+      },
+      "per_class_recall": {
+        "happy": 0.30434782608695654,
+        "sad": 0.27102803738317754,
+        "angry": 0.5798816568047337,
+        "neutral": 0.6048951048951049,
+        "surprised": 0.288135593220339,
+        "disgusted": 0.12931034482758622,
+        "fearful": 0.15730337078651685
+      },
+      "per_class_f1": {
+        "happy": 0.34146341463414637,
+        "sad": 0.2648401826484018,
+        "angry": 0.5019206145966709,
+        "neutral": 0.5700164744645799,
+        "surprised": 0.3261390887290168,
+        "disgusted": 0.2,
+        "fearful": 0.2
+      },
+      "per_class_support": {
+        "happy": 184,
+        "sad": 107,
+        "angry": 338,
+        "neutral": 858,
+        "surprised": 236,
+        "disgusted": 116,
+        "fearful": 89
+      }
+    }
+  }
+}
