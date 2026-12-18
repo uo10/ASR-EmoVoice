@@ -15,6 +15,8 @@ Predictions describe expressive cues in the audio and transcript. They are not a
 
 See [the architecture and interface notes](docs/architecture.md) for the shared data structures and module boundaries.
 
+See [BERT and MacBERT training](docs/experiments/semantic-macbert-20261211.md#reproduce-training) for the EmotionTalk split, training presets and checkpoint loading commands.
+
 ## Emotion label contract
 
 `core/schemas.py` is the single source of truth for labels; import `DATASET_LABELS` from it instead of defining a local label table.
