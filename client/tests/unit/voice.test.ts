@@ -92,7 +92,11 @@ it('validates scoped FFT and refuses fabricated or inconsistent emotion results'
     fusion: { ...absent, acoustic_weight: 0, text_weight: 0, is_uncertain: true, conflict_score: 0 },
   }
   expect(analysisSchema.safeParse(sample).success).toBe(true)
-  const scores = { ...absent, probabilities: [0.5, 0.5, 0, 0, 0, 0, 0], confidence: 0.5 }
+  const scores = { ...absent, quality: 1, probabilities: [0.5, 0.5, 0, 0, 0, 0, 0], confidence: 0.5 }
+  const acoustic = { ...scores, available: true, label: 'a', quality: 0.8, confidence: 0.4 }
+  const fusion = { ...sample.fusion, ...scores, acoustic_weight: 1, label: 'a' }
+  expect(analysisSchema.safeParse({ ...sample, acoustic, fusion }).success).toBe(true)
+  expect(analysisSchema.safeParse({ ...sample, acoustic: { ...acoustic, confidence: 0.5 } }).success).toBe(false)
   for (const [available, label, valid] of [
     [false, 'a', false],
     [true, 'b', false],

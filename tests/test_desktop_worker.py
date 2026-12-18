@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from core import pipeline
 from core.pipeline import unavailable_emotion
 from core.schemas import AudioSample, DATASET_LABELS
 from interaction import speech, worker
@@ -98,9 +99,9 @@ def test_capture_preserves_silence_and_emits_contract(monkeypatch):
         assert audio is samples[0]
         return unavailable_emotion()
 
-    monkeypatch.setattr(speech, "predict_acoustic", acoustic)
-    monkeypatch.setattr(speech, "predict_text", lambda _: unavailable_emotion())
-    monkeypatch.setattr(speech, "generate_reply", lambda *_: "好")
+    monkeypatch.setattr(pipeline, "_acoustic_stage", acoustic)
+    monkeypatch.setattr(pipeline, "_text_stage", lambda _: unavailable_emotion())
+    monkeypatch.setattr(pipeline, "generate_reply", lambda *_: "好")
     speech.respond("你好", [], lambda k, v: events.update({k: v}), audio=samples[0])
     analysis = events["analysis"]
     assert analysis["labels"] == list(DATASET_LABELS)
@@ -149,6 +150,6 @@ def test_cancel_during_analysis_prevents_llm(monkeypatch):
         cancelled.set()
         return unavailable_emotion()
 
-    monkeypatch.setattr(speech, "predict_text", predict)
-    monkeypatch.setattr(speech, "generate_reply", lambda *_: pytest.fail("cancelled"))
+    monkeypatch.setattr(pipeline, "_text_stage", predict)
+    monkeypatch.setattr(pipeline, "generate_reply", lambda *_: pytest.fail("cancelled"))
     assert speech.respond("你好", [], lambda *_: None, cancelled=cancelled) is None

@@ -55,7 +55,7 @@ def test_reply_uses_corrected_text_and_history(monkeypatch):
     from interaction import llm_client
 
     prompts, events = [], []
-    monkeypatch.setattr("interaction.speech.predict_text", lambda text: unavailable_emotion())
+    monkeypatch.setattr("core.pipeline._text_stage", lambda text: unavailable_emotion())
     monkeypatch.setattr(llm_client, "generate", lambda prompt: prompts.append(prompt) or "好。")
     respond(
         "修改后的内容",

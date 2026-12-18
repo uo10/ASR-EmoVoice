@@ -1,6 +1,7 @@
 """Audio capture, transcription, dialogue and playback."""
 
 import os
+from concurrent.futures import CancelledError
 from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
@@ -9,16 +10,12 @@ from threading import Lock, Thread
 
 import numpy as np
 
-from acoustic.traditional_ser import predict_acoustic
 from audio.microphone import capture_microphone
 from audio.vad import DEFAULT_VAD_DIR, FsmnSpeechSegmenter
-from core.pipeline import unavailable_emotion
-from core.schemas import AudioSample, DATASET_LABELS
-from fusion.static_fusion import fuse_emotions
-from interaction.dialogue import generate_reply
+from core import pipeline
+from core.schemas import AudioSample, DATASET_LABELS, UNCERTAIN_LABEL
 from semantic.asr import transcribe
 from semantic.qwen_asr import DEFAULT_MODEL_DIR, QwenASR
-from semantic.text_emotion import predict_text
 
 
 def model_path(variable, default):
@@ -148,37 +145,38 @@ def _wire_result(result):
 
 
 def respond(text, history, emit, *, audio=None, cancelled=None):
-    acoustic = unavailable_emotion()
-    if audio is not None:
-        try:
-            acoustic = predict_acoustic(audio)
-        except Exception:
-            # Keep the semantic branch usable while SER is unavailable.
-            pass
-    if cancelled is not None and cancelled.is_set():
-        return
+    def publish_analysis(acoustic, semantic, fusion):
+        emit(
+            "analysis",
+            {
+                "labels": list(DATASET_LABELS),
+                "acoustic": _wire_result(acoustic),
+                "semantic": _wire_result(semantic),
+                "fusion": _wire_result(fusion),
+            },
+        )
+
     try:
-        semantic = predict_text(text)
-    except Exception:
-        semantic = unavailable_emotion()
-    fusion = fuse_emotions(acoustic, semantic)
-    if audio is not None:
-        emit("analysis", {
-            "labels": list(DATASET_LABELS),
-            "acoustic": _wire_result(acoustic),
-            "semantic": _wire_result(semantic),
-            "fusion": _wire_result(fusion),
-        })
-    if cancelled is not None and cancelled.is_set():
-        return
-    reply = generate_reply(text, fusion, history)
-    emit("reply", {
-        "content": reply,
-        "emotion": fusion.label,
-        "confidence": fusion.confidence if not fusion.is_uncertain else None,
-        "semantic_ms": semantic.latency_ms,
-    })
-    return reply
+        result = pipeline.process_turn(
+            audio,
+            history,
+            reviewed_text=text,
+            cancelled=cancelled,
+            on_analysis=publish_analysis if audio is not None else None,
+        )
+    except CancelledError:
+        return None
+    fusion = result.fusion
+    emit(
+        "reply",
+        {
+            "content": result.reply,
+            "emotion": UNCERTAIN_LABEL if fusion.is_uncertain else fusion.label,
+            "confidence": None if fusion.is_uncertain else fusion.confidence,
+            "semantic_ms": result.semantic.latency_ms,
+        },
+    )
+    return result.reply
 
 
 def speak(text, stop, emit, *, notify_start=False):

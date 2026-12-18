@@ -49,12 +49,18 @@ export const analysisSchema = z
     if (new Set(labels).size !== 7 || labels.includes('uncertain')) return false
     return [acoustic, semantic, fusion].every((result) => {
       const p = result.probabilities
-      const available = 'available' in result ? result.available : !result.is_uncertain
-      if (!available) return p === null && result.label === 'uncertain' && result.confidence === 0
-      if (!p || p.length !== labels.length || Math.abs(p.reduce((a, b) => a + b, 0) - 1) > 1e-6)
+      // Rejected fusions retain their distribution for selective evaluation.
+      if (p === null) {
+        const absent = 'available' in result ? !result.available : result.is_uncertain
+        return absent && result.label === 'uncertain' && result.confidence === 0
+      }
+      if ('available' in result && !result.available) return false
+      if (p.length !== labels.length || Math.abs(p.reduce((a, b) => a + b, 0) - 1) > 1e-6)
         return false
       const max = Math.max(...p)
-      return labels[p.indexOf(max)] === result.label && Math.abs(result.confidence - max) <= 1e-6
+      // emotion2vec+ confidence includes the probability mass of the seven known classes.
+      const confidence = result === acoustic ? max * acoustic.quality : max
+      return labels[p.indexOf(max)] === result.label && Math.abs(result.confidence - confidence) <= 1e-6
     })
   })
 export type EmotionAnalysis = z.infer<typeof analysisSchema>
