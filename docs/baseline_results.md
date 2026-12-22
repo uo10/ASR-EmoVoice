@@ -2,6 +2,7 @@
 
 > Date: 2026-12-08 (commit 2f1f5ba on branch feature/acoustic) | Owner: B
 > Dataset: EmotionTalk | Split: G-group speaker-independent (train 15413 / val 1908 / test 1929) | 7-class
+> Frozen protocol going forward: `strict_9to1_val` (train 13665 / val 1748 / test 1929), see [split_protocol.md](split_protocol.md). The numbers below predate that validation carve-out and use the official G split.
 
 ## 1. Pipelines
 
