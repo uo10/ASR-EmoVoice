@@ -1,6 +1,6 @@
 # ASR-EmoVoice
 
-ASR-EmoVoice supports Mandarin voice conversations. Qwen3-ASR transcribes speech, MacBERT estimates emotion from the transcript, and emotion2vec+ analyzes the waveform. The dialogue system uses the available predictions to adapt its reply. Kokoro synthesizes the reply locally.
+ASR-EmoVoice supports Mandarin voice conversations. Qwen3-ASR transcribes speech, MacBERT estimates emotion from the transcript, and a frozen HuBERT Base + SVM model analyzes the waveform. The dialogue system uses the available predictions to adapt its reply. Kokoro synthesizes the reply locally.
 
 ## Processing flow
 

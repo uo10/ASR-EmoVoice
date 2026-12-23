@@ -161,8 +161,8 @@ def test_file_and_reviewed_turn_share_fusion_and_rejection(
     assert events["reply"]["confidence"] == (None if rejected else fusion.confidence)
 
 
-def test_worker_uses_pretrained_acoustic_and_degrades_on_failure(monkeypatch):
-    from acoustic import pretrained_ser
+def test_worker_uses_hubert_acoustic_and_degrades_on_failure(monkeypatch):
+    from acoustic import hubert_ser
     from interaction.speech import respond
 
     audio = make_audio()
@@ -172,7 +172,7 @@ def test_worker_uses_pretrained_acoustic_and_degrades_on_failure(monkeypatch):
         received.append(sample)
         raise FileNotFoundError("missing local weights")
 
-    monkeypatch.setattr(pretrained_ser, "predict_acoustic", fail)
+    monkeypatch.setattr(hubert_ser, "predict_acoustic", fail)
     monkeypatch.setattr(pipeline, "_text_stage", lambda _: make_emotion("happy"))
     monkeypatch.setattr(pipeline, "generate_reply", lambda *_: "好")
     events = {}

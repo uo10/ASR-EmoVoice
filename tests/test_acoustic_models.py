@@ -149,10 +149,12 @@ def test_empty_waveform_raises(monkeypatch, tmp_path):
 
 
 def test_pipeline_acoustic_stage_uses_entry(monkeypatch):
+    # The selected delivery backend is HuBERT Base + SVM (docs/baseline_results.md).
+    from acoustic import hubert_ser
     import core.pipeline as pipeline_module
 
     sentinel = EmotionResult(None, "uncertain", 0.0, 0.0, available=False)
-    monkeypatch.setattr(traditional_ser, "predict_acoustic", lambda _audio: sentinel)
+    monkeypatch.setattr(hubert_ser, "predict_acoustic", lambda _audio: sentinel)
 
     assert pipeline_module._acoustic_stage(fixed_audio()) is sentinel
 
