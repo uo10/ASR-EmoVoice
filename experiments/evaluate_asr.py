@@ -15,6 +15,7 @@ from experiments.evaluate_text import (
     load_split,
     save_predictions,
 )
+from semantic.asr import clean_transcript
 from semantic.macbert import DEFAULT_MODEL_DIR, MacBERTEmotion
 from semantic.qwen_asr import DEFAULT_MODEL_DIR as ASR_DIR
 from semantic.qwen_asr import QwenASR
@@ -78,6 +79,7 @@ def transcribe(rows, model, batch_size, destination):
             batch = rows[start : start + batch_size]
             samples = [read_audio(PROJECT_ROOT / row["audio_path"]) for row in batch]
             for row, text in zip(batch, model.recognize_batch(samples), strict=True):
+                text = clean_transcript(text)
                 writer.writerow([row["sample_id"], text])
                 texts.append(text)
             stream.flush()

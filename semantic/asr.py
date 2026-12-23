@@ -1,12 +1,31 @@
 """Shared interface for transcribing one completed audio segment."""
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from time import perf_counter
 from typing import Protocol
 
-from core.schemas import ASRResult, AudioSample
+from core.schemas import ASRResult, AudioSample, DATASET_LABELS
+
+
+_load_lock = Lock()
+# Remove backend control tokens and known annotations, preserving literal
+# bracketed content such as [第一章] in dictated text.
+_TAG = re.compile(
+    r"<\|[^|<>\r\n]+\|>|<asr_text>|\[/?(?:"
+    + "|".join(map(re.escape, DATASET_LABELS))
+    + r"|over|interrupted|laughing|sobbing|crying|screaming|laughter|noise|music"
+    r"|silence|applause|surprise|disgust|fear|anger|sadness|happiness)/?\]",
+    re.IGNORECASE,
+)
+
+
+def clean_transcript(text: str) -> str:
+    """Strip ASR annotations before display, classification and CER scoring."""
+    return " ".join(_TAG.sub("", text).split())
 
 
 class ASRBackend(Protocol):
@@ -23,16 +42,23 @@ def _default_backend(model_dir: Path | None) -> ASRBackend:
 
 
 def transcribe(audio: AudioSample, *, backend: ASRBackend | None = None) -> ASRResult:
-    """Transcribe a segment and report inference latency in milliseconds."""
+    """Time a complete attempt, including lazy initialization and failures."""
     if audio.waveform.size == 0:
         return ASRResult(text="", available=False)
 
-    if backend is None:
-        model_dir = os.getenv("EMOVOICE_ASR_MODEL_DIR")
-        backend = _default_backend(Path(model_dir).expanduser().resolve() if model_dir else None)
-
     started = perf_counter()
-    text = backend.recognize(audio).strip()
+    try:
+        if backend is None:
+            model_dir = os.getenv("EMOVOICE_ASR_MODEL_DIR")
+            path = Path(model_dir).expanduser().resolve() if model_dir else None
+            # lru_cache alone allows concurrent misses to load duplicate models.
+            with _load_lock:
+                backend = _default_backend(path)
+        raw = backend.recognize(audio)
+    except Exception:
+        # A failed segment must not abort the remaining recording.
+        raw = ""
+    text = clean_transcript(raw) if isinstance(raw, str) else ""
     return ASRResult(
         text=text,
         latency_ms=(perf_counter() - started) * 1000,

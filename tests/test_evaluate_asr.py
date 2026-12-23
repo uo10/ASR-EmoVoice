@@ -55,7 +55,7 @@ def test_paired_evaluation(tmp_path, monkeypatch):
 
     def recognize(samples):
         calls.extend(samples)
-        return [{"a": "你好", "b": ""}[s] for s in samples]
+        return [{"a": "<|zh|>你好[happy]", "b": "[laughing]"}[s] for s in samples]
 
     def classify(texts):
         return [
