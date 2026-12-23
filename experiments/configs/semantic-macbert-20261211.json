@@ -1,0 +1,45 @@
+{
+  "created_utc": "2026-12-11T07:43:38.523205+00:00",
+  "split_sizes": {
+    "train": 15413,
+    "validation": 1908,
+    "test": 1929
+  },
+  "dataset_sha256": "83b5c93b2f9af0b6e20fbed2cce4ce6025fc8853eb95894c6f9bf688cb435a28",
+  "primary_metric": "validation_macro_f1",
+  "tie_break": [
+    "validation_accuracy",
+    "earlier_epoch",
+    "lower_learning_rate"
+  ],
+  "learning_rates": [
+    5e-06,
+    1e-05,
+    1.5e-05
+  ],
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "epochs": 4,
+  "effective_batch_size": 32,
+  "new_runs_micro_batch": 8,
+  "new_runs_accumulation": 4,
+  "max_length": 128,
+  "soft_weight": 0.2,
+  "vote_target": "confidence",
+  "context": false,
+  "prototypes": false,
+  "separate_vote_head": false,
+  "selection_data": "validation only; no test inference until all configuration choices are locked",
+  "evaluation_scope": "after locking, evaluate both selectors for every trained run; no test-driven reselection",
+  "bootstrap": "10000 paired whole-dialogue resamples stratified within the two fixed held-out groups; seeds fixed",
+  "latency": "same RTX 4070 SUPER, BF16 autocast over FP32 weights, batch 1; tokenize + H2D + forward + argmax/D2H; no ASR",
+  "existing_test_reuse_warning": "The test split has already been used in previous experiments; it is not a fresh blind test.",
+  "code_sha256": {
+    "train_text_emotion.py": "db0930bea3d96a8c03f36ae99e98efc0187bc252b83f3abf59b4b5b70610b41f",
+    "emotion_checkpoints.py": "c9eb3a0467adafb867f6b3f9e5e7ad58189e11d47b2438e4d0e875e5d23fdf2b",
+    "run_macbert_study.py": "7f722f637e587ef8de5171cc996613692b40ae9ffd144950a6e11752a059b58a"
+  }
+}

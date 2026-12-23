@@ -104,6 +104,85 @@ def test_fusion_uses_both_branches(stub_stages):
     assert np.allclose(result.fusion.probabilities, expected)
 
 
+@pytest.mark.parametrize(
+    "mode,rule,rejected",
+    [
+        ("adaptive", "", False),
+        ("adaptive", "conflict_threshold: 0.1", True),
+        ("fixed", "rejection_threshold: 0.95", True),
+        ("fixed", "", False),
+    ],
+)
+def test_file_and_reviewed_turn_share_fusion_and_rejection(
+    stub_stages, tmp_path, mode, rule, rejected
+):
+    from interaction.speech import respond
+
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        f"fusion:\n  mode: {mode}\n  fixed_acoustic_weight: 0.25\n"
+        f"  epsilon: 0.000001\n  {rule}\n",
+        encoding="utf-8",
+    )
+    stub_stages.setattr(pipeline, "CONFIG_PATH", config)
+    stub_stages.setattr(
+        pipeline, "_acoustic_stage", lambda _: make_emotion("angry", confidence=1.0)
+    )
+    dialogue = []
+
+    def reply(text, fusion, history):
+        dialogue.append((text, fusion.is_uncertain))
+        return "好"
+
+    stub_stages.setattr(pipeline, "generate_reply", reply)
+    file_result = pipeline.process_audio("dummy.wav")
+    fusion = file_result.fusion
+    assert fusion.is_uncertain is rejected
+    assert fusion.conflict_score > 0.1
+    if mode == "adaptive":
+        assert fusion.acoustic_weight > 0.5
+    else:
+        assert fusion.acoustic_weight == 0.25
+
+    def unexpected(*args):
+        pytest.fail("The worker must not repeat preprocessing, ASR or synthesis")
+
+    for stage in ("_preprocess", "_asr_stage", "_tts_stage"):
+        stub_stages.setattr(pipeline, stage, unexpected)
+    events = {}
+    respond("校对内容", [], events.__setitem__, audio=make_audio())
+    assert dialogue == [(TEXT, rejected), ("校对内容", rejected)]
+    assert list(events) == ["analysis", "reply"]
+    analysis = events["analysis"]["fusion"]
+    assert analysis["is_uncertain"] is rejected
+    assert analysis["acoustic_weight"] == fusion.acoustic_weight
+    np.testing.assert_allclose(analysis["probabilities"], fusion.probabilities)
+    assert events["reply"]["emotion"] == (UNCERTAIN_LABEL if rejected else fusion.label)
+    assert events["reply"]["confidence"] == (None if rejected else fusion.confidence)
+
+
+def test_worker_uses_pretrained_acoustic_and_degrades_on_failure(monkeypatch):
+    from acoustic import pretrained_ser
+    from interaction.speech import respond
+
+    audio = make_audio()
+    received = []
+
+    def fail(sample):
+        received.append(sample)
+        raise FileNotFoundError("missing local weights")
+
+    monkeypatch.setattr(pretrained_ser, "predict_acoustic", fail)
+    monkeypatch.setattr(pipeline, "_text_stage", lambda _: make_emotion("happy"))
+    monkeypatch.setattr(pipeline, "generate_reply", lambda *_: "好")
+    events = {}
+    respond(TEXT, [], events.__setitem__, audio=audio)
+    assert len(received) == 1 and received[0] is audio
+    assert not events["analysis"]["acoustic"]["available"]
+    assert events["analysis"]["fusion"]["text_weight"] == 1
+    assert events["reply"]["emotion"] == "happy"
+
+
 def test_result_is_interaction_result(stub_stages):
     result = pipeline.process_audio("dummy.wav")
 
@@ -315,7 +394,6 @@ def test_tts_returning_empty_string_yields_no_audio_path(stub_stages):
 def test_history_is_passed_through_without_global_state(stub_stages):
     captured = {}
 
-    from interaction import dialogue
 
     def spy_reply(text, emotion, history=None):
         captured["history"] = history

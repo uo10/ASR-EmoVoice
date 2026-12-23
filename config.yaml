@@ -9,6 +9,7 @@ emotion:
   # Frozen order; must match DATASET_LABELS in core/schemas.py.
   labels: [happy, sad, angry, neutral, surprised, disgusted, fearful]
 fusion:
+  mode: adaptive  # adaptive for entropy weighting, fixed for the baseline
   fixed_acoustic_weight: 0.5
   epsilon: 0.000001
   # Thresholds must be chosen on the validation split, never on test.

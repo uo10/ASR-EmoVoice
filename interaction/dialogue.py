@@ -89,8 +89,7 @@ def generate_reply(
     except llm_client.LLMUnavailableError:
         return fallback_reply(transcript, emotion)
     except Exception:
-        # Any unexpected failure still yields a usable reply rather than a
-        # traceback in the UI.
+        # Keep the dialogue usable if the provider fails unexpectedly.
         return fallback_reply(transcript, emotion)
 
     reply = (reply or "").strip()
