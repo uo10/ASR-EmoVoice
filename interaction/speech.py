@@ -11,7 +11,8 @@ from threading import Lock, Thread
 import numpy as np
 
 from audio.microphone import capture_microphone
-from audio.vad import DEFAULT_VAD_DIR, FsmnSpeechSegmenter
+from audio.preprocessing import preprocess
+from audio.vad import DEFAULT_VAD_DIR, FsmnSpeechSegmenter, VAD_CHUNK_SAMPLES
 from core import pipeline
 from core.schemas import AudioSample, DATASET_LABELS, UNCERTAIN_LABEL
 from semantic.asr import transcribe
@@ -134,6 +135,88 @@ def record(stop, emit, *, retain=None, cancelled=None, source=None):
     else:
         if retain is not None:
             retain(AudioSample(np.concatenate(raw)))
+        emit("review", segments)
+
+
+def transcribe_file(path, emit, *, retain=None, cancelled=None):
+    """Preprocess and transcribe a local audio file, retaining it for emotion analysis."""
+    if cancelled is not None and cancelled.is_set():
+        return
+    try:
+        audio = preprocess(path)
+    except FileNotFoundError:
+        emit("error", "未找到音频文件，请重新选择")
+        return
+    except ValueError as exc:
+        detail = str(exc)
+        if "too short" in detail:
+            emit("error", "音频过短，请选择至少 0.1 秒的音频")
+        elif "near-silent" in detail:
+            emit("error", "音频几乎无声，请检查文件内容")
+        else:
+            emit("error", "无法读取该音频文件，请使用 WAV / FLAC / OGG / MP3 格式")
+        return
+
+    if cancelled is not None and cancelled.is_set():
+        return
+    try:
+        vad, backend = recognizer()
+        emit("ready", {"stage": "asr"})
+    except Exception:
+        _load_models.cache_clear()
+        emit("unavailable", {"stage": "asr"})
+        raise
+
+    if cancelled is not None and cancelled.is_set():
+        return
+
+    segments = []
+    committed = ""
+
+    def commit(samples):
+        nonlocal committed
+        for sample in samples:
+            if cancelled is not None and cancelled.is_set():
+                break
+            result = transcribe(sample, backend=backend)
+            if result.available and result.text.strip():
+                segments.append(asdict(result))
+                committed += result.text
+                emit("partial", committed)
+
+    waveform = audio.waveform
+    fed = False
+    try:
+        for start in range(0, len(waveform), VAD_CHUNK_SAMPLES):
+            if cancelled is not None and cancelled.is_set():
+                return
+            fed = True
+            completed = vad.feed(waveform[start : start + VAD_CHUNK_SAMPLES])
+            if completed:
+                commit(completed)
+        if not (cancelled is not None and cancelled.is_set()):
+            commit(vad.finish())
+            fed = False
+    finally:
+        if fed:
+            vad.finish()
+
+    if cancelled is not None and cancelled.is_set():
+        return
+
+    if not segments:
+        fallback = transcribe(audio, backend=backend)
+        if fallback.available and fallback.text.strip():
+            segments.append(asdict(fallback))
+
+    if cancelled is not None and cancelled.is_set():
+        return
+
+    if not segments:
+        emit("error", "未在音频中识别到有效语音")
+    else:
+        if retain is not None:
+            retain(audio)
         emit("review", segments)
 
 

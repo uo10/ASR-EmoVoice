@@ -42,8 +42,11 @@ def parse(line):
     if not isinstance(command, list) or len(command) != 2:
         raise ValueError
     action, payload = command
-    if action not in ("record", "reply", "stop", "cancel") or not isinstance(payload, dict):
+    if action not in ("record", "upload", "reply", "stop", "cancel") or not isinstance(payload, dict):
         raise ValueError
+    if action == "upload":
+        if not isinstance(payload.get("path"), str) or not payload["path"].strip():
+            raise ValueError
     keys = ("session_id", "request_id")
     scope = None
     if any(key in payload for key in keys):
@@ -57,7 +60,7 @@ def main():
     output = sys.stdout
     # Model libraries can print progress on stdout. Keep the protocol separate.
     sys.stdout = sys.stderr
-    from interaction.speech import recognizer, record, respond, speak
+    from interaction.speech import recognizer, record, respond, speak, transcribe_file
 
     output_lock = threading.Lock()
 
@@ -82,12 +85,20 @@ def main():
                 else:
                     record(stop, emit)
                 return
+            if action == "upload":
+                transcribe_file(
+                    payload["path"],
+                    emit,
+                    retain=turn.retain if turn.scope else None,
+                    cancelled=turn.cancelled,
+                )
+                return
             kwargs = {"audio": audio, "cancelled": turn.cancelled} if turn.scope else {}
             reply = respond(payload["text"], payload["history"], emit, **kwargs)
             del audio, kwargs
         except Exception as exc:
             print(type(exc).__name__, file=sys.stderr)
-            if action == "record":
+            if action in ("record", "upload"):
                 if isinstance(exc, FileNotFoundError):
                     emit("error", "请检查本地语音模型路径")
                 elif type(exc).__name__ == "PortAudioError":

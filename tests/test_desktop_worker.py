@@ -153,3 +153,71 @@ def test_cancel_during_analysis_prevents_llm(monkeypatch):
     monkeypatch.setattr(pipeline, "_text_stage", predict)
     monkeypatch.setattr(pipeline, "generate_reply", lambda *_: pytest.fail("cancelled"))
     assert speech.respond("你好", [], lambda *_: None, cancelled=cancelled) is None
+
+
+def test_upload_command_retains_audio_and_runs_reply(monkeypatch):
+    sample = AudioSample(np.ones(3200, dtype="float32") * 0.1)
+    uploaded = Event()
+    received = []
+    done = Event()
+    output = io.StringIO()
+
+    def transcribe_file(path, emit, *, retain, cancelled):
+        assert path == "sample.wav"
+        assert not cancelled.is_set()
+        retain(sample)
+        emit("review", [{"text": "上传识别文本", "latency_ms": 12.0, "available": True}])
+        uploaded.set()
+
+    def respond(text, history, emit, *, audio, cancelled):
+        received.append((text, history, audio))
+        emit("reply", {"content": "收到"})
+        done.set()
+        return "收到"
+
+    def lines():
+        yield json.dumps(["upload", {**SCOPE, "path": "sample.wav"}])
+        assert uploaded.wait(3)
+        yield json.dumps(["reply", {**SCOPE, "history": [], "text": "上传识别文本", "play": False}])
+        assert done.wait(3)
+
+    monkeypatch.setattr(sys, "stdin", lines())
+    monkeypatch.setattr(sys, "stdout", output)
+    monkeypatch.setattr(worker, "preload", lambda *_: None)
+    monkeypatch.setattr(speech, "transcribe_file", transcribe_file)
+    monkeypatch.setattr(speech, "respond", respond)
+    worker.main()
+    events = [json.loads(line) for line in output.getvalue().splitlines()]
+    assert received == [("上传识别文本", [], sample)]
+    assert [e[0] for e in events if e[-1] == SCOPE] == ["review", "reply", "done"]
+
+
+def test_transcribe_file_fallback_and_errors(tmp_path, monkeypatch):
+    import soundfile as sf
+    from core.schemas import ASRResult
+
+    events = []
+    speech.transcribe_file(str(tmp_path / "missing.wav"), lambda k, v=None: events.append((k, v)))
+    assert events[-1][0] == "error"
+
+    wav = tmp_path / "ok.wav"
+    sf.write(wav, np.sin(np.linspace(0, 40, 3200, dtype=np.float32)) * 0.2, 16000)
+
+    class EmptyVad:
+        def feed(self, _):
+            return []
+
+        def finish(self):
+            return []
+
+    retained = []
+    events.clear()
+    monkeypatch.setattr(speech, "recognizer", lambda: (EmptyVad(), object()))
+    monkeypatch.setattr(
+        speech,
+        "transcribe",
+        lambda audio, backend=None: ASRResult(text="直接转写", latency_ms=5.0, available=True),
+    )
+    speech.transcribe_file(str(wav), lambda k, v=None: events.append((k, v)), retain=retained.append)
+    assert len(retained) == 1
+    assert any(k == "review" and v[0]["text"] == "直接转写" for k, v in events)
