@@ -4,6 +4,39 @@
 > Dataset: EmotionTalk | Split: G-group speaker-independent (train 15413 / val 1908 / test 1929) | 7-class
 > Frozen protocol going forward: `strict_9to1_val` (train 13665 / val 1748 / test 1929), see [split_protocol.md](split_protocol.md). The numbers below predate that validation carve-out and use the official G split.
 
+## Selected acoustic backend
+
+The delivery backend is **HuBERT Base (frozen) + SVM** (`strict_9to1`: Acc 24.73%,
+Macro-F1 0.2110, UA 0.2551, coverage 100%). It has the highest strict Macro-F1
+and UA of the 14 configurations; the classifier is trained on our own train
+block rather than using a pretrained head as-is.
+
+| Artifact | Path |
+|---|---|
+| Frozen encoder | `models/hubert_base_ls960/` (360 MB) |
+| Exported classifier | `models/acoustic_hubert_svm.joblib` (~95 MB) |
+| Inference entry | `acoustic.hubert_ser.predict_acoustic` |
+| Export command | `python scripts/export_hubert_svm.py` |
+
+Caveats for downstream use:
+
+- Accuracy is low (24.73%); the project's primary metric is Macro-F1, but demo
+  perception will be weaker than emotion2vec+ zero-shot (32.62% Acc).
+- Probabilities are `softmax(decision_function)`, not calibrated probabilities.
+  They are valid for entropy weighting but must not be reported as calibrated
+  confidence.
+- The exported bundle trains on the full official train block (15,413), which
+  includes the 1,748 rows carved out as `strict_9to1_val`. If fusion weights or
+  thresholds are tuned on that val block, retrain the acoustic SVM on the
+  13,665-row train split first, otherwise fusion tuning leaks.
+- Each utterance runs through a 360 MB transformer; GPU is strongly recommended
+  (`EMOVOICE_HUBERT_DEVICE=cpu` forces CPU for smoke tests).
+
+Not selected: emotion2vec+ zero-shot (Acc 32.62 / Macro-F1 0.2017),
+emotion2vec+ and HuBERT fine-tuned variants (majority-class collapse), and the
+handcrafted SVM/RF baselines (lower Macro-F1). `random_9to1` remains an
+upper-bound reference only.
+
 ## 1. Pipelines
 
 | ID | Model | Feature | Classifier | Notes |
