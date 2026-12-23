@@ -1,6 +1,6 @@
-export function Brand() {
+export function Brand({ size = 31 }: { size?: number }) {
   return (
-    <svg aria-hidden width="31" height="32" viewBox="0 0 32 32">
+    <svg aria-hidden width={size} height={size} viewBox="0 0 32 32">
       <defs>
         <linearGradient id="mark" x1="0" x2="1" y1="0" y2=".5">
           <stop stopColor="#36bddd" />

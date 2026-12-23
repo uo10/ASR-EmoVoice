@@ -4,10 +4,51 @@ import { useEffect, useRef } from 'react'
 import { voiceMachine } from './machine'
 import { same, type Library, type EmotionAnalysis, type Status } from '../../shared/contracts'
 
+export interface DisplayPrefs {
+  analysis: boolean
+  probabilities: boolean
+  branches: boolean
+  weights: boolean
+  uncertainty: boolean
+}
+
+const DEFAULT_DISPLAY: DisplayPrefs = {
+  analysis: true,
+  probabilities: true,
+  branches: true,
+  weights: true,
+  uncertainty: true,
+}
+
+function loadDisplay(): DisplayPrefs {
+  try {
+    const raw = localStorage.getItem('display_prefs')
+    if (!raw) return { ...DEFAULT_DISPLAY }
+    const parsed = JSON.parse(raw) as Partial<DisplayPrefs>
+    return {
+      analysis: typeof parsed.analysis === 'boolean' ? parsed.analysis : true,
+      probabilities: typeof parsed.probabilities === 'boolean' ? parsed.probabilities : true,
+      branches: typeof parsed.branches === 'boolean' ? parsed.branches : true,
+      weights: typeof parsed.weights === 'boolean' ? parsed.weights : true,
+      uncertainty: typeof parsed.uncertainty === 'boolean' ? parsed.uncertainty : true,
+    }
+  } catch {
+    return { ...DEFAULT_DISPLAY }
+  }
+}
+
+export function hasVisibleAnalysis(display: DisplayPrefs) {
+  return (
+    display.analysis &&
+    (display.probabilities || display.branches || display.weights || display.uncertainty)
+  )
+}
+
 interface State {
   library: Library
   status: Status
   play: boolean
+  display: DisplayPrefs
   analysis?: EmotionAnalysis
   switching: boolean
   failure: string
@@ -16,6 +57,7 @@ export const useApp = create<State>(() => ({
   library: { sessions: [], active: '', messages: [] },
   status: 'loading',
   play: localStorage.getItem('autoplay') !== 'off',
+  display: loadDisplay(),
   switching: true,
   failure: '',
 }))
@@ -23,6 +65,22 @@ export function togglePlay() {
   const play = !useApp.getState().play
   localStorage.setItem('autoplay', play ? 'on' : 'off')
   useApp.setState({ play })
+}
+export function toggleDisplay(key: keyof DisplayPrefs) {
+  const prev = useApp.getState().display
+  const next: DisplayPrefs = { ...prev, [key]: !prev[key] }
+  if (key === 'analysis' && next.analysis) {
+    if (!next.probabilities && !next.branches && !next.weights && !next.uncertainty) {
+      next.probabilities = true
+      next.branches = true
+      next.weights = true
+      next.uncertainty = true
+    }
+  } else if (key !== 'analysis' && next[key] && !next.analysis) {
+    next.analysis = true
+  }
+  localStorage.setItem('display_prefs', JSON.stringify(next))
+  useApp.setState({ display: next })
 }
 const machine = voiceMachine.provide({
   actions: {

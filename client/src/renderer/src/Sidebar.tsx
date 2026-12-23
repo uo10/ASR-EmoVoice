@@ -1,7 +1,7 @@
 import { MessageCircle, PanelLeftClose, Plus, Settings2, ChevronRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Brand } from './Art'
-import { spring } from './motion'
+import { smooth, spring } from './motion'
 import { useApp, type Voice } from './store'
 import css from './app.module.css'
 
@@ -17,10 +17,10 @@ export function Sidebar({
   const { sessions, active } = useApp((s) => s.library)
   return (
     <motion.aside
-      initial={{ opacity: 0, x: -90 }}
+      initial={{ opacity: 0, x: -24 }}
       animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -90 }}
-      transition={spring}
+      exit={{ opacity: 0, x: -24 }}
+      transition={smooth}
       className={css.sidebar}
     >
       <header className={css.brand}>
@@ -37,9 +37,7 @@ export function Sidebar({
       <h2>最近会话</h2>
       <nav aria-label="最近会话">
         {sessions.map((item) => (
-          <motion.button
-            layout="position"
-            transition={spring}
+          <button
             key={item.id}
             aria-current={item.id === active}
             title={item.title || '新对话'}
@@ -51,7 +49,7 @@ export function Sidebar({
             <MessageCircle size={17} />
             <span>{item.title || '新对话'}</span>
             {item.id === active && <motion.i layoutId="active" transition={spring} />}
-          </motion.button>
+          </button>
         ))}
       </nav>
       <footer>
