@@ -67,10 +67,10 @@ export class VoiceController {
   }
   run(cmd: Command) {
     if (this.db.active !== cmd.session_id) throw Error('Inactive session')
-    if (cmd.action === 'record') {
+    if (cmd.action === 'record' || cmd.action === 'upload') {
       this.cancel()
       this.active = { session_id: cmd.session_id, request_id: cmd.request_id }
-      this.enter('recording')
+      this.enter(cmd.action === 'record' ? 'recording' : 'transcribing')
     } else if (!same(this.active, cmd)) return
     else if (cmd.action === 'cancel') {
       this.cancel()

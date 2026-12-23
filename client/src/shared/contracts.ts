@@ -11,6 +11,10 @@ export const messageSchema = z.object({
 export type Message = z.infer<typeof messageSchema>
 export const commandSchema = z.discriminatedUnion('action', [
   scopeSchema.extend({ action: z.literal('record') }),
+  scopeSchema.extend({
+    action: z.literal('upload'),
+    path: z.string().trim().min(1),
+  }),
   scopeSchema.extend({ action: z.literal('stop') }),
   scopeSchema.extend({ action: z.literal('cancel') }),
   scopeSchema.extend({
@@ -109,6 +113,8 @@ export type Update =
 export interface Bridge {
   open: (id?: string | null) => Promise<Library & { status: Status }>
   send: (command: Command) => Promise<void>
+  pickAudio: () => Promise<{ path: string; name: string } | null>
+  getFilePath: (file: File) => string
   subscribe: (fn: (event: Update) => void) => () => void
 }
 declare global {

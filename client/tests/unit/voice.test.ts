@@ -73,6 +73,32 @@ describe('XState voice interaction', () => {
     expect(sent.filter((c) => c.action === 'cancel')).toHaveLength(1)
     actor.stop()
   })
+  it('supports local audio upload transitions and cancellation', () => {
+    const sent: Command[] = []
+    const actor = createActor(
+      voiceMachine.provide({
+        actions: {
+          dispatch: (_, cmd) => {
+            sent.push(cmd)
+          },
+        },
+      }),
+    ).start()
+    actor.send({ type: 'UPLOAD', scope, path: 'C:/audio/demo.wav', name: 'demo.wav' })
+    expect(actor.getSnapshot().value).toBe('transcribing')
+    expect(actor.getSnapshot().context.fileName).toBe('demo.wav')
+    actor.send({ type: 'PARTIAL', scope, text: '局部转写' })
+    expect(actor.getSnapshot().context.hint).toBe('局部转写')
+    actor.send({ type: 'REVIEW', scope, text: '完整转写' })
+    expect(actor.getSnapshot().value).toBe('review')
+    expect(actor.getSnapshot().context.draft).toBe('完整转写')
+    actor.send({ type: 'SUBMIT', play: false })
+    expect(sent).toEqual([
+      { ...scope, action: 'upload', path: 'C:/audio/demo.wav' },
+      { ...scope, action: 'reply', play: false, text: '完整转写' },
+    ])
+    actor.stop()
+  })
 })
 it('validates scoped FFT and refuses fabricated or inconsistent emotion results', () => {
   expect(packetSchema.safeParse(['spectrum', Array(24).fill(0), scope]).success).toBe(true)

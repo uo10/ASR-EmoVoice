@@ -2,16 +2,17 @@ import { setup, assign } from 'xstate'
 import type { Scope, Command } from '../../shared/contracts'
 import { same } from '../../shared/contracts'
 
-type Context = { scope?: Scope; draft: string; hint: string; error: string }
+type Context = { scope?: Scope; draft: string; hint: string; error: string; fileName: string }
 type Event =
   | { type: 'START'; scope: Scope }
+  | { type: 'UPLOAD'; scope: Scope; path: string; name?: string }
   | { type: 'STOP' | 'CANCEL' | 'DISMISS' }
   | { type: 'EDIT'; text: string }
   | { type: 'SUBMIT'; play: boolean }
   | { type: 'REVIEW' | 'PARTIAL' | 'ERROR'; scope: Scope; text: string }
   | { type: 'REPLY' | 'PLAY' | 'FAILED' | 'DONE'; scope: Scope }
 
-const clean: Context = { draft: '', hint: '', error: '', scope: undefined }
+const clean: Context = { draft: '', hint: '', error: '', scope: undefined, fileName: '' }
 export const voiceMachine = setup({
   types: { context: {} as Context, events: {} as Event },
   guards: { current: ({ context, event }) => 'scope' in event && same(context.scope, event.scope) },
@@ -48,6 +49,16 @@ export const voiceMachine = setup({
             { type: 'dispatch', params: ({ event }) => ({ ...event.scope, action: 'record' as const }) },
           ],
         },
+        UPLOAD: {
+          target: 'transcribing',
+          actions: [
+            assign(({ event }) => ({ ...clean, scope: event.scope, fileName: event.name ?? '' })),
+            {
+              type: 'dispatch',
+              params: ({ event }) => ({ ...event.scope, action: 'upload' as const, path: event.path }),
+            },
+          ],
+        },
         CANCEL: { actions: 'reset' },
       },
     },
@@ -65,6 +76,7 @@ export const voiceMachine = setup({
     },
     transcribing: {
       on: {
+        PARTIAL: { guard: 'current', actions: assign({ hint: ({ event }) => event.text }) },
         REVIEW: {
           guard: 'current',
           target: 'review',

@@ -120,6 +120,28 @@ export function useVoice() {
     useApp.setState({ analysis: undefined })
     send({ type: 'START', scope: { session_id: library.active, request_id: crypto.randomUUID() } })
   }
-  return { state, send, open, start, bins }
+  function upload(path: string, name?: string) {
+    const { switching, library } = useApp.getState()
+    if (!library.active || switching || !path.trim()) return
+    bins.current = []
+    useApp.setState({ analysis: undefined })
+    send({
+      type: 'UPLOAD',
+      scope: { session_id: library.active, request_id: crypto.randomUUID() },
+      path: path.trim(),
+      name,
+    })
+  }
+  async function pickAndUpload() {
+    const { switching, library } = useApp.getState()
+    if (!library.active || switching || actor.getSnapshot().value !== 'idle') return
+    try {
+      const picked = await window.voice.pickAudio()
+      if (picked && actor.getSnapshot().value === 'idle') upload(picked.path, picked.name)
+    } catch {
+      // Ignore canceled or unavailable dialog errors.
+    }
+  }
+  return { state, send, open, start, upload, pickAndUpload, bins }
 }
 export type Voice = ReturnType<typeof useVoice>

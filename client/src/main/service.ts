@@ -71,7 +71,7 @@ export class PythonVoiceAdapter implements VoiceService {
     })
   }
   send({ action, ...payload }: Job) {
-    if (!this.worker && action === 'record') this.start(this.sink)
+    if (!this.worker && (action === 'record' || action === 'upload')) this.start(this.sink)
     if (!this.worker) throw Error('Worker offline')
     this.worker.stdin.write(JSON.stringify([action, payload]) + '\n')
   }
@@ -123,6 +123,16 @@ export class MockVoiceAdapter implements VoiceService {
     if (action === 'record') {
       this.wave(scope)
       this.pending = setTimeout(() => emit(['partial', transcript.slice(0, 11), scope]), 900)
+    } else if (action === 'upload') {
+      this.pending = setTimeout(
+        () =>
+          emit([
+            'review',
+            [{ text: '今天天气不错，想去海边散散步。', latency_ms: 420, available: true }],
+            scope,
+          ]),
+        520,
+      )
     } else if (action === 'stop') {
       this.pending = setTimeout(
         () => emit(['review', [{ text: transcript, latency_ms: 850, available: true }], scope]),

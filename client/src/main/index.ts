@@ -1,5 +1,5 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
-import { join, resolve } from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { basename, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { commandSchema } from '../shared/contracts'
 import { ConversationDB } from './library'
@@ -63,6 +63,19 @@ else
         voice.cancel()
         throw Error('Voice command failed')
       }
+    })
+    ipcMain.handle('audio:pick', async (event) => {
+      check(event)
+      const result = await dialog.showOpenDialog(win, {
+        title: '选择本地音频文件',
+        properties: ['openFile'],
+        filters: [
+          { name: '音频文件', extensions: ['wav', 'flac', 'ogg', 'mp3', 'm4a', 'aiff'] },
+          { name: '所有文件', extensions: ['*'] },
+        ],
+      })
+      if (result.canceled || !result.filePaths[0]) return null
+      return { path: result.filePaths[0], name: basename(result.filePaths[0]) }
     })
     wc.on('did-start-loading', () => voice.cancel())
     wc.on('render-process-gone', () => voice.cancel())
