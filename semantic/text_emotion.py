@@ -56,7 +56,7 @@ def _result(scores: Mapping[str, float] | None, latency_ms: float) -> EmotionRes
             probabilities=None,
             label=UNCERTAIN_LABEL,
             confidence=0.0,
-            latency_ms=0.0,
+            latency_ms=latency_ms,
             available=False,
             quality=0.0,
         )
@@ -78,10 +78,18 @@ def predict_text_batch(
     texts: list[str], *, backend: BatchTextEmotionBackend
 ) -> list[EmotionResult]:
     """Preserve empty turns and share batch inference time among scored turns."""
-    cleaned = [_clean_text(text) for text in texts]
-    inputs = [text for text in cleaned if text]
+    results = []
+    inputs = []
+    for text in texts:
+        started = perf_counter()
+        cleaned = _clean_text(text)
+        if cleaned:
+            inputs.append(cleaned)
+            results.append(None)
+        else:
+            results.append(_result(None, (perf_counter() - started) * 1000))
     if not inputs:
-        return [_result(None, 0.0) for _ in cleaned]
+        return results
 
     started = perf_counter()
     scores = backend.score_batch(inputs)
@@ -89,16 +97,20 @@ def predict_text_batch(
     if len(scores) != len(inputs):
         raise ValueError("Expected one score distribution per nonempty transcript")
     predictions = iter(scores)
-    return [_result(next(predictions) if text else None, latency_ms) for text in cleaned]
+    return [
+        _result(next(predictions), latency_ms) if result is None else result
+        for result in results
+    ]
 
 
 def predict_text(
     text: str, *, backend: TextEmotionBackend | None = None
 ) -> EmotionResult:
     """Classify a transcript and convert its scores to the fusion label order."""
+    started = perf_counter()
     text = _clean_text(text)
     if not text:
-        return _result(None, 0.0)
+        return _result(None, (perf_counter() - started) * 1000)
 
     if backend is None:
         from semantic.macbert import DEFAULT_MODEL_DIR

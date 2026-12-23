@@ -13,6 +13,30 @@ def one_hot_scores(winner):
     return {label: float(label == winner) for label in reversed(DATASET_LABELS)}
 
 
+@pytest.mark.parametrize("text", ["", "[laughing]"])
+def test_skipped_turn_records_cleanup_time(monkeypatch, text):
+    monkeypatch.setattr(text_emotion, "perf_counter", iter([1, 1.003]).__next__)
+    result = predict_text(text, backend=Mock())
+    assert not result.available
+    assert result.latency_ms == pytest.approx(3)
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_batch_skipped_turns_keep_individual_times(monkeypatch, mixed):
+    ticks = iter([0, 0.002, 1, 1.004, 2, 3, 3.010])
+    monkeypatch.setattr(text_emotion, "perf_counter", ticks.__next__)
+    backend = Mock()
+    backend.score_batch.return_value = [one_hot_scores("happy")]
+    texts = ["", "[laughing]"] + (["hello"] if mixed else [])
+    results = predict_text_batch(texts, backend=backend)
+    assert [r.latency_ms for r in results[:2]] == pytest.approx([2, 4])
+    if mixed:
+        backend.score_batch.assert_called_once_with(["hello"])
+        assert results[2].latency_ms == pytest.approx(10)
+    else:
+        backend.score_batch.assert_not_called()
+
+
 @pytest.mark.parametrize("winner", DATASET_LABELS)
 def test_one_hot_maps_to_fusion_index(winner):
     backend = Mock()

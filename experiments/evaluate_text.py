@@ -205,7 +205,7 @@ def evaluate(
 
     scores = classification_metrics(rows, results)
     available = scores["available"]
-    inference_ms = sum(result.latency_ms for result in results)
+    inference_ms = sum(result.latency_ms for result in results if result.available)
     summary = {
         "backend": "macbert",
         "model": str(checkpoint),
