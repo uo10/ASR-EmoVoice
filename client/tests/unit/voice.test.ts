@@ -176,6 +176,61 @@ it('isolates SQLite history, accepts a single reply and drops late packets after
     controller.dispose()
   }
 })
+it('persists uploaded turn analysis into SQLite and restores it in snapshot', () => {
+  const { db, controller, service, current, sink } = fixture()
+  try {
+    controller.run({ ...current, action: 'upload', path: 'C:/sample.wav' })
+    expect(service.send).toHaveBeenCalledWith({
+      ...current,
+      action: 'upload',
+      path: 'C:/sample.wav',
+    })
+    sink.packet(['review', [{ text: '上传文本', latency_ms: 120, available: true }], current])
+    controller.run({ ...current, action: 'reply', text: '上传文本', play: false })
+    const probs = [0.6, 0.1, 0.05, 0.1, 0.05, 0.05, 0.05]
+    const analysis = {
+      labels: ['happy', 'sad', 'angry', 'neutral', 'surprised', 'disgusted', 'fearful'],
+      acoustic: {
+        label: 'happy',
+        confidence: 0.6,
+        probabilities: probs,
+        latency_ms: 90,
+        quality: 1,
+        available: true,
+      },
+      semantic: {
+        label: 'happy',
+        confidence: 0.6,
+        probabilities: probs,
+        latency_ms: 30,
+        quality: 1,
+        available: true,
+      },
+      fusion: {
+        label: 'happy',
+        confidence: 0.6,
+        probabilities: probs,
+        acoustic_weight: 0.5,
+        text_weight: 0.5,
+        conflict_score: 0,
+        is_uncertain: false,
+      },
+    }
+    sink.packet(['analysis', analysis, current])
+    sink.packet([
+      'reply',
+      { content: '收到', emotion: 'happy', confidence: 0.6, semantic_ms: 30 },
+      current,
+    ])
+    sink.packet(['done', null, current])
+    const msgs = db.snapshot().messages
+    expect(msgs).toHaveLength(2)
+    expect(msgs[0].role).toBe('user')
+    expect(msgs[0].analysis).toEqual(analysis)
+  } finally {
+    controller.dispose()
+  }
+})
 it('recovers from a lost or stalled worker and releases timers', () => {
   vi.useFakeTimers()
   const { controller, service, current, sink, events } = fixture()

@@ -101,10 +101,14 @@ export const packetSchema = z.union([
   z.tuple([z.literal('error'), z.string(), scopeSchema]),
 ])
 export type Packet = z.infer<typeof packetSchema>
+export interface StoredMessage extends Message {
+  id: number
+  analysis?: EmotionAnalysis
+}
 export interface Library {
   sessions: { id: string; title: string; updated: number }[]
   active: string
-  messages: (Message & { id: number })[]
+  messages: StoredMessage[]
 }
 export type Update =
   | { type: 'library'; data: Library }

@@ -15,6 +15,7 @@ export class VoiceController {
   private active?: Scope
   private phase?: Phase
   private timer?: NodeJS.Timeout
+  private turnUserMsgId?: number
   constructor(
     private db: ConversationDB,
     private service: VoiceService,
@@ -50,6 +51,7 @@ export class VoiceController {
     clearTimeout(this.timer)
     this.phase = undefined
     this.active = undefined
+    this.turnUserMsgId = undefined
   }
   cancel() {
     const scope = this.active
@@ -62,8 +64,9 @@ export class VoiceController {
     if (scope) this.notify({ type: 'packet', data: ['error', message, scope] })
   }
   private save(role: 'user' | 'assistant', content: string) {
-    this.db.append({ role, content })
+    const id = this.db.append({ role, content })
     this.notify({ type: 'library', data: this.db.snapshot() })
+    return id
   }
   run(cmd: Command) {
     if (this.db.active !== cmd.session_id) throw Error('Inactive session')
@@ -78,7 +81,7 @@ export class VoiceController {
     } else if (cmd.action === 'stop' && this.phase === 'recording') this.enter('transcribing')
     else if (cmd.action === 'reply' && this.phase === 'review') {
       const history = this.db.history()
-      this.save('user', cmd.text)
+      this.turnUserMsgId = this.save('user', cmd.text)
       this.enter('waiting')
       this.service.send({ ...cmd, history })
       return
@@ -89,7 +92,16 @@ export class VoiceController {
     const [kind, data, scope] = packet
     if (!scope || !same(this.active, scope)) return
     if (kind === 'review' && this.phase === 'transcribing') this.enter('review')
-    else if (kind === 'reply' && this.phase === 'waiting') {
+    else if (kind === 'analysis' && this.phase === 'waiting') {
+      if (this.turnUserMsgId !== undefined) {
+        try {
+          this.db.setAnalysis(this.turnUserMsgId, data)
+          this.notify({ type: 'library', data: this.db.snapshot() })
+        } catch {
+          // Keep live analysis even if persisting metadata fails.
+        }
+      }
+    } else if (kind === 'reply' && this.phase === 'waiting') {
       try {
         this.save('assistant', data.content)
       } catch {

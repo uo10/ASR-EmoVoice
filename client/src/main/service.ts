@@ -2,7 +2,15 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { packetSchema, type Packet, type Job, type Status, type Scope } from '../shared/contracts'
+import {
+  analysisSchema,
+  packetSchema,
+  type EmotionAnalysis,
+  type Packet,
+  type Job,
+  type Status,
+  type Scope,
+} from '../shared/contracts'
 
 export interface VoiceSink {
   packet: (packet: Packet) => void
@@ -93,6 +101,81 @@ export class PythonVoiceAdapter implements VoiceService {
   }
 }
 
+const MOCK_LABELS = ['happy', 'sad', 'angry', 'neutral', 'surprised', 'disgusted', 'fearful']
+
+function entropyConfidence(probs: number[]) {
+  const h = -probs.reduce((sum, p) => (p > 0 ? sum + p * Math.log(p) : sum), 0)
+  return Math.max(0, Math.min(1, 1 - h / Math.log(probs.length)))
+}
+
+function jsDivergence(a: number[], b: number[]) {
+  let d = 0
+  for (let i = 0; i < a.length; i++) {
+    const m = 0.5 * (a[i] + b[i])
+    if (a[i] > 0) d += 0.5 * a[i] * Math.log(a[i] / m)
+    if (b[i] > 0) d += 0.5 * b[i] * Math.log(b[i] / m)
+  }
+  return Math.max(0, Math.min(Math.LN2, d))
+}
+
+function buildMockAnalysis(text: string): EmotionAnalysis {
+  const conflict = /冲突|不确定|矛盾|奇怪/.test(text)
+  const joyful = /开心|高兴|海边|散步|期待|太好了/.test(text)
+  const acousticProbs = conflict
+    ? [0.04, 0.08, 0.72, 0.06, 0.04, 0.03, 0.03]
+    : joyful
+      ? [0.58, 0.04, 0.03, 0.21, 0.09, 0.02, 0.03]
+      : [0.12, 0.09, 0.03, 0.63, 0.06, 0.03, 0.04]
+  const semanticProbs = conflict
+    ? [0.68, 0.05, 0.04, 0.12, 0.06, 0.02, 0.03]
+    : joyful
+      ? [0.64, 0.03, 0.02, 0.19, 0.08, 0.02, 0.02]
+      : [0.18, 0.07, 0.02, 0.61, 0.07, 0.02, 0.03]
+  const ca = entropyConfidence(acousticProbs)
+  const ct = entropyConfidence(semanticProbs)
+  const eps = 1e-6
+  const acousticWeight = (ca + eps) / (ca + ct + 2 * eps)
+  const textWeight = 1 - acousticWeight
+  const fusedProbs = acousticProbs.map((p, i) => acousticWeight * p + textWeight * semanticProbs[i])
+  const argmax = (p: number[]) => {
+    const m = Math.max(...p)
+    return { label: MOCK_LABELS[p.indexOf(m)], max: m }
+  }
+  const ac = argmax(acousticProbs)
+  const sm = argmax(semanticProbs)
+  const fu = argmax(fusedProbs)
+  const quality = conflict ? 0.91 : 0.95
+  const score = jsDivergence(acousticProbs, semanticProbs)
+  return analysisSchema.parse({
+    labels: MOCK_LABELS,
+    acoustic: {
+      label: ac.label,
+      confidence: ac.max * quality,
+      probabilities: acousticProbs,
+      latency_ms: 118,
+      quality,
+      available: true,
+    },
+    semantic: {
+      label: sm.label,
+      confidence: sm.max,
+      probabilities: semanticProbs,
+      latency_ms: 36,
+      quality: 1,
+      available: true,
+    },
+    fusion: {
+      label: fu.label,
+      confidence: fu.max,
+      probabilities: fusedProbs,
+      acoustic_weight: acousticWeight,
+      text_weight: textWeight,
+      conflict_score: score,
+      is_uncertain: conflict,
+    },
+  })
+}
+
 export class MockVoiceAdapter implements VoiceService {
   private sink!: VoiceSink
   private animation?: NodeJS.Timeout
@@ -141,11 +224,22 @@ export class MockVoiceAdapter implements VoiceService {
     } else if (action === 'reply') {
       const { text, play } = job
       this.pending = setTimeout(() => {
+        const analysis = buildMockAnalysis(text)
+        emit(['analysis', analysis, scope])
         const content =
           text === transcript
             ? '好呀。先把手边的事情放一放，泡杯茶，听听窗外的声音。'
             : '我听到了。关于「' + text + '」，你还想聊些什么？'
-        emit(['reply', { content, emotion: 'uncertain', confidence: null, semantic_ms: 0 }, scope])
+        emit([
+          'reply',
+          {
+            content,
+            emotion: analysis.fusion.is_uncertain ? 'uncertain' : analysis.fusion.label,
+            confidence: analysis.fusion.is_uncertain ? null : analysis.fusion.confidence,
+            semantic_ms: analysis.semantic.latency_ms,
+          },
+          scope,
+        ])
         if (!play) {
           emit(['done', null, scope])
           return
