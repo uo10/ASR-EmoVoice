@@ -43,7 +43,7 @@ The default output prefix is `experiments/results/macbert_<split>`. A positive l
 
 ## Effect of label order on tied predictions
 
-The seed-42 MacBERT-base model produced a prediction for every utterance on both splits. The [checkpoint results](../../experiments/summaries/semantic-macbert-20261211/aggregate_metrics.json) use the classifier's label order. The evaluator uses the shared label order. Both sets of scores use the same weights, a batch size of 8 and an RTX 4070 SUPER.
+The seed-42 MacBERT-base model produced a prediction for every utterance on both splits. The [checkpoint results](../report/semantic-macbert-20261211/aggregate_metrics.json) use the classifier's label order. The evaluator uses the shared label order. Both sets of scores use the same weights, a batch size of 8 and an RTX 4070 SUPER.
 
 | Split | Samples | Accuracy | Macro-F1 | Checkpoint accuracy | Checkpoint Macro-F1 | Inference (s) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -29,4 +29,4 @@ MacBERT-base and BERT-base differed by 0.07 ms in median latency. MacBERT-large 
 
 These results cover single utterances without dialogue history. The test split also appears in other experiments. The [transcript comparison](../report/transcript-comparison.md) measures how Qwen3-ASR affects MacBERT-base on the same split.
 
-[Experiment protocol](../../experiments/configs/semantic-macbert-20261211.json) · [Metrics by seed and latency](../../experiments/summaries/semantic-macbert-20261211/aggregate_metrics.json) · [Paired comparisons](../../experiments/summaries/semantic-macbert-20261211/paired_comparisons.json) · [Validation decisions](../../experiments/summaries/semantic-macbert-20261211/validation_decisions.json)
+[Experiment protocol](../../experiments/configs/semantic-macbert-20261211.json) · [Metrics by seed and latency](../report/semantic-macbert-20261211/aggregate_metrics.json) · [Paired comparisons](../report/semantic-macbert-20261211/paired_comparisons.json) · [Validation decisions](../report/semantic-macbert-20261211/validation_decisions.json)
