@@ -20,6 +20,7 @@ On 1,929 EmotionTalk test utterances, the seed-42 MacBERT-base model achieved 47
 - [BERT and MacBERT accuracy and latency](docs/experiments/semantic-macbert-20261211.md)
 - [Human and ASR transcript comparison](docs/report/transcript-comparison.md)
 - [Desktop client and voice model results](docs/report/desktop-voice-results.md)
+- [Measure end-to-end voice latency](docs/experiments/evaluate-latency.md)
 - [Training guide](docs/experiments/train-text.md) and [evaluation guide](docs/experiments/evaluate-text.md)
 
 ## Emotion label contract

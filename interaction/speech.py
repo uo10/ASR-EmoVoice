@@ -88,7 +88,7 @@ def decode(blocks, stop, emit, vad, backend, cancelled=None):
     return segments
 
 
-def record(stop, emit, *, retain=None, cancelled=None):
+def record(stop, emit, *, retain=None, cancelled=None, source=None):
     blocks = Queue()
     errors = []
     raw = []
@@ -101,7 +101,7 @@ def record(stop, emit, *, retain=None, cancelled=None):
 
     def capture():
         try:
-            capture_microphone(receive, stop=stop)
+            (source or capture_microphone)(receive, stop=stop)
         except Exception as exc:
             errors.append(exc)
         finally:

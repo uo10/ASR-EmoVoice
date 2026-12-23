@@ -219,6 +219,8 @@ def process_turn(
     on_analysis: Callable[[EmotionResult, EmotionResult, FusionResult], None]
     | None = None,
     cancelled: Event | None = None,
+    timings_ms: dict[str, float] | None = None,
+    reply_fn: Callable[[str, FusionResult, list | None], str] | None = None,
 ) -> InteractionResult:
     """Run a preprocessed or reviewed turn. Even an empty correction overrides ASR."""
 
@@ -230,12 +232,16 @@ def process_turn(
     acoustic = unavailable_emotion()
     if audio is not None:
         outcome = _run_stage("acoustic", lambda: _acoustic_stage(audio))
+        if timings_ms is not None:
+            timings_ms["acoustic"] = outcome.latency_ms
         acoustic = outcome.value or unavailable_emotion(outcome.latency_ms)
     check_cancelled()
     if reviewed_text is not None:
         asr = ASRResult(text=reviewed_text)
     elif audio is not None:
         recognition = _run_stage("asr", lambda: _asr_stage(audio))
+        if timings_ms is not None:
+            timings_ms["asr"] = recognition.latency_ms
         asr = recognition.value or unavailable_asr(recognition.latency_ms)
     else:
         asr = unavailable_asr()
@@ -246,6 +252,8 @@ def process_turn(
     transcript = (asr.text or "").strip() if asr.available else ""
     if transcript:
         text_outcome = _run_stage("text", lambda: _text_stage(transcript))
+        if timings_ms is not None:
+            timings_ms["semantic"] = text_outcome.latency_ms
         semantic = (
             text_outcome.value
             if text_outcome.value is not None
@@ -255,7 +263,10 @@ def process_turn(
         semantic = unavailable_emotion(asr.latency_ms)
 
     check_cancelled()
+    started = time.perf_counter()
     fusion = _fuse(acoustic, semantic)
+    if timings_ms is not None:
+        timings_ms["fusion"] = (time.perf_counter() - started) * 1000
     if on_analysis is not None:
         on_analysis(acoustic, semantic, fusion)
     check_cancelled()
@@ -263,12 +274,17 @@ def process_turn(
     if not transcript:
         reply = EMPTY_TRANSCRIPT_REPLY if asr.available else NO_TRANSCRIPT_REPLY
     else:
-        reply = generate_reply(transcript, fusion, history)
+        started = time.perf_counter()
+        reply = (reply_fn or generate_reply)(transcript, fusion, history)
+        if timings_ms is not None:
+            timings_ms["dialogue"] = (time.perf_counter() - started) * 1000
 
     audio_path = None
     check_cancelled()
     if synthesize and reply:
         tts_outcome = _run_stage("tts", lambda: _tts_stage(reply))
+        if timings_ms is not None:
+            timings_ms["tts"] = tts_outcome.latency_ms
         if tts_outcome.value:
             audio_path = tts_outcome.value
 

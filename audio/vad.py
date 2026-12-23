@@ -60,6 +60,13 @@ class FsmnSpeechSegmenter:
         self._pending = samples[full:].copy()
         return completed
 
+    def preview(self) -> AudioSample | None:
+        """Snapshot active speech without consuming frames or committing text."""
+        if self._speech_start is None:
+            return None
+        offset = self._speech_start - self._history_start
+        return AudioSample(self._history[offset:].copy(), TARGET_SAMPLE_RATE)
+
     def finish(self) -> list[AudioSample]:
         """Flush the VAD when recording stops, then reset for the next stream."""
         if self._history.size == 0 and self._pending.size == 0:
