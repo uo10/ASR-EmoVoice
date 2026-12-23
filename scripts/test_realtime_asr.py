@@ -1,4 +1,4 @@
-"""手动测试麦克风录音、断句转写和可选的语义情绪预测。"""
+"""Manually test microphone capture, utterance segmentation, transcription, and optional text-based emotion prediction."""
 
 import argparse
 import signal
@@ -18,17 +18,30 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--model-dir", type=Path, default=DEFAULT_MODEL_DIR, help="Qwen3-ASR 模型目录"
+        "--model-dir",
+        type=Path,
+        default=DEFAULT_MODEL_DIR,
+        help="Qwen3-ASR model directory",
     )
     parser.add_argument(
-        "--vad-dir", type=Path, default=DEFAULT_VAD_DIR, help="FSMN-VAD 模型目录"
+        "--vad-dir", type=Path, default=DEFAULT_VAD_DIR, help="FSMN-VAD model directory"
     )
     parser.add_argument(
-        "--emotion-model-dir", type=Path, help="指定单句 MacBERT 检查点以显示语义情绪"
+        "--emotion-model-dir",
+        type=Path,
+        help="Path to a single-utterance MacBERT checkpoint to enable emotion prediction",
     )
-    parser.add_argument("--device", help="推理设备，例如 cuda:0 或 cpu，默认自动选择")
-    parser.add_argument("--input-device", type=int, help="麦克风设备编号，默认使用系统输入设备")
-    parser.add_argument("--list-devices", action="store_true", help="列出录音设备并退出")
+    parser.add_argument(
+        "--device", help="Inference device, e.g. cuda:0 or cpu (default: auto-select)"
+    )
+    parser.add_argument(
+        "--input-device",
+        type=int,
+        help="Microphone device ID (default: system input device)",
+    )
+    parser.add_argument(
+        "--list-devices", action="store_true", help="List input devices and exit"
+    )
     args = parser.parse_args()
 
     if args.list_devices:
@@ -36,7 +49,9 @@ def main() -> int:
 
         for index, info in enumerate(sd.query_devices()):
             if info["max_input_channels"] > 0:
-                print(f"{index}: {info['name']} ({sd.query_hostapis(info['hostapi'])['name']})")
+                print(
+                    f"{index}: {info['name']} ({sd.query_hostapis(info['hostapi'])['name']})"
+                )
         return 0
 
     stop = Event()
@@ -49,20 +64,24 @@ def main() -> int:
                 emotion = predict_text(result.text, backend=emotion_backend)
                 if emotion.available:
                     print(
-                        f"语义情绪 {emotion.label}  置信度 {emotion.confidence:.1%}  "
+                        f"Text emotion: {emotion.label}  Confidence: {emotion.confidence:.1%}  "
                         f"{emotion.latency_ms:.1f} ms",
                         file=sys.stderr,
                         flush=True,
                     )
 
     def ready(device_name: str) -> None:
-        print(f"正在监听 {device_name}。请说话，按 Ctrl+C 结束。", file=sys.stderr, flush=True)
+        print(
+            f"Listening on {device_name}. Speak now. Press Ctrl+C to stop.",
+            file=sys.stderr,
+            flush=True,
+        )
 
     def request_stop(_signum, _frame) -> None:
         stop.set()
 
     try:
-        print("正在加载本地 VAD 和 ASR 模型…", file=sys.stderr, flush=True)
+        print("Loading local VAD and ASR models...", file=sys.stderr, flush=True)
         with redirect_stdout(sys.stderr):
             segmenter = FsmnSpeechSegmenter.from_directory(args.vad_dir)
             backend = QwenASR(args.model_dir, device=args.device)
@@ -85,7 +104,7 @@ def main() -> int:
     except KeyboardInterrupt:
         return 130
     except Exception as error:
-        print(f"转写已停止：{error}", file=sys.stderr)
+        print(f"Transcription stopped: {error}", file=sys.stderr)
         return 1
     return 0
 
