@@ -2,7 +2,7 @@
 
 Run [evaluate_text.py](../../experiments/evaluate_text.py) from the repository root. It scores the human transcripts with a local single-turn checkpoint. No audio, ASR service or training step is required.
 
-See [how human and Qwen3-ASR transcripts affect emotion classification](../report/transcript-comparison.md) on the EmotionTalk test set.
+See [how human and Qwen3-ASR transcripts affect emotion classification](../report/transcript-comparison.md) on the EmotionTalk validation and test sets.
 
 ## Run the evaluation
 
@@ -35,7 +35,8 @@ Join branches on **`sample_id` and `split`**, check that `y_true` agrees, and ch
 The default output prefix is `experiments/results/macbert_<split>`. A positive limit appends `_limit<N>`.
 
 - `_predictions.csv` uses UTF-8 with BOM. The first 14 columns match the acoustic export, with `confidence` appended as the maximum probability. Probabilities retain full precision for the shared sum tolerance. Empty transcripts keep their IDs with `available=False`, blank probabilities, `pred_label=uncertain`, and zero confidence, quality and latency.
-- `_metrics.json` reports coverage and `full_accuracy` across all rows, counting unavailable predictions as errors. `accepted_metrics` contains accuracy, macro and weighted F1, and per-class precision, recall, F1 and support. Macro-F1 averages all seven classes, with zero for undefined scores. If no predictions are available, `accepted_metrics` is empty.
+- `_metrics.json` uses the [SER scoring rules](../../experiments/evaluate_ser.py). Both `accepted_metrics` and `full_set_metrics` report accuracy, macro and weighted F1, per-class F1 and support. Accepted metrics also include per-class precision and recall and are `null` when every prediction is unavailable. Macro-F1 averages all seven classes, with zero for undefined scores.
+- Each rejection counts as an error and a false negative for its true class in the full set. The aliases `full_accuracy` and `full_macro_f1` mirror the full-set scores. For each label, the row sum in `confusion_matrix` plus `rejected_by_true_class` equals the full-set support. The JSON includes the label order and `scoring` definitions.
 - `_confusion.png` counts available predictions in the same seven-class order, with true labels on rows and predictions on columns.
 
 `inference_ms` sums batch times from tokenization through probability transfer to the CPU. It excludes model loading, manifest processing and file output. CSV `latency_ms` divides each batch time among its nonempty transcripts. JSON `mean_latency_ms` averages over all available samples. Use batch size 1 to measure single-utterance latency.
@@ -56,7 +57,10 @@ On one utterance in each split, `happy` and `neutral` tied for the highest proba
 The [paired evaluator](../../experiments/evaluate_asr.py) requires the matching WAV files, Qwen3-ASR and the same classifier for both transcript sources. Run it from the repository root after preparing the audio and installing the realtime ASR dependencies.
 
 ```console
-python -m experiments.evaluate_asr --split test --batch-size 32 --device cuda:0 --asr-model ../models/Qwen3-ASR-0.6B --checkpoint ../runs/text_emotion/macbert-study-20261211/macbert-s42-lr1.5e-05-half-epoch/best --results-dir experiments/results/transcript-comparison
+python -m experiments.evaluate_asr --split val --batch-size 32 --device cuda:0 --asr-model ../models/Qwen3-ASR-0.6B --checkpoint ../runs/text_emotion/macbert-study-20261211/macbert-s42-lr1.5e-05-half-epoch/best --results-dir experiments/results/paired-val
+python -m experiments.evaluate_asr --split test --batch-size 32 --device cuda:0 --asr-model ../models/Qwen3-ASR-0.6B --checkpoint ../runs/text_emotion/macbert-study-20261211/macbert-s42-lr1.5e-05-half-epoch/best --results-dir experiments/results/paired-test
 ```
 
-The evaluator writes `transcripts.csv`, `human_predictions.csv`, `asr_predictions.csv` and `metrics.json`. For CER, it applies Unicode NFKC normalization and case folding, then keeps only letters and numbers. Total character edits across utterances are divided by the total number of reference characters. Empty references contribute insertions. CER is undefined if the entire reference set is empty.
+Each run writes `human_confusion.png`, `asr_confusion.png` and `metrics.json` with separate `human` and `asr` groups following the same scoring rules. Keep the per-sample files `transcripts.csv`, `human_predictions.csv` and `asr_predictions.csv` local.
+
+For CER, the evaluator applies Unicode NFKC normalization and case folding, then keeps only letters and numbers. Total character edits across utterances are divided by the total number of reference characters. Empty references contribute insertions. CER is undefined if the entire reference set is empty.

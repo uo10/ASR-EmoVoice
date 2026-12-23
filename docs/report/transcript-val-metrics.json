@@ -1,0 +1,335 @@
+{
+  "split": "val",
+  "total": 1908,
+  "batch_size": 32,
+  "asr_model": "Qwen3-ASR-0.6B",
+  "checkpoint": "macbert-s42-lr1.5e-05-half-epoch/best",
+  "human": {
+    "reference_chars": 38723,
+    "edits": 0,
+    "cer": 0.0,
+    "empty_references": 0,
+    "empty_hypotheses": 0,
+    "total": 1908,
+    "available": 1908,
+    "rejected": 0,
+    "coverage": 1.0,
+    "accepted_metrics": {
+      "accuracy": 0.5246331236897275,
+      "macro_f1": 0.41889043334718884,
+      "weighted_f1": 0.5119477676353663,
+      "per_class_f1": {
+        "happy": 0.38769230769230767,
+        "sad": 0.2559241706161137,
+        "angry": 0.5583756345177665,
+        "neutral": 0.6027561414020371,
+        "surprised": 0.5202558635394456,
+        "disgusted": 0.13333333333333333,
+        "fearful": 0.4738955823293173
+      },
+      "per_class_support": {
+        "happy": 185,
+        "sad": 123,
+        "angry": 380,
+        "neutral": 770,
+        "surprised": 236,
+        "disgusted": 79,
+        "fearful": 135
+      },
+      "per_class_precision": {
+        "happy": 0.45,
+        "sad": 0.3068181818181818,
+        "angry": 0.5392156862745098,
+        "neutral": 0.5595105672969967,
+        "surprised": 0.5236051502145923,
+        "disgusted": 0.2692307692307692,
+        "fearful": 0.5175438596491229
+      },
+      "per_class_recall": {
+        "happy": 0.34054054054054056,
+        "sad": 0.21951219512195122,
+        "angry": 0.5789473684210527,
+        "neutral": 0.6532467532467533,
+        "surprised": 0.5169491525423728,
+        "disgusted": 0.08860759493670886,
+        "fearful": 0.43703703703703706
+      }
+    },
+    "full_set_metrics": {
+      "accuracy": 0.5246331236897275,
+      "macro_f1": 0.41889043334718884,
+      "weighted_f1": 0.5119477676353663,
+      "per_class_f1": {
+        "happy": 0.3876923076923077,
+        "sad": 0.2559241706161137,
+        "angry": 0.5583756345177665,
+        "neutral": 0.6027561414020371,
+        "surprised": 0.5202558635394458,
+        "disgusted": 0.13333333333333336,
+        "fearful": 0.4738955823293173
+      },
+      "per_class_support": {
+        "happy": 185,
+        "sad": 123,
+        "angry": 380,
+        "neutral": 770,
+        "surprised": 236,
+        "disgusted": 79,
+        "fearful": 135
+      }
+    },
+    "rejected_by_true_class": {
+      "happy": 0,
+      "sad": 0,
+      "angry": 0,
+      "neutral": 0,
+      "surprised": 0,
+      "disgusted": 0,
+      "fearful": 0
+    },
+    "scoring": {
+      "accepted_metrics": "computed on accepted samples only (result.available is True)",
+      "full_set_metrics": "computed on every sample: each rejection counts as an error in accuracy and as a false negative for its true class (never a false positive) in f1"
+    },
+    "labels": [
+      "happy",
+      "sad",
+      "angry",
+      "neutral",
+      "surprised",
+      "disgusted",
+      "fearful"
+    ],
+    "confusion_matrix": [
+      [
+        63,
+        2,
+        4,
+        104,
+        12,
+        0,
+        0
+      ],
+      [
+        5,
+        27,
+        25,
+        55,
+        4,
+        0,
+        7
+      ],
+      [
+        4,
+        16,
+        220,
+        97,
+        24,
+        4,
+        15
+      ],
+      [
+        56,
+        29,
+        85,
+        503,
+        59,
+        10,
+        28
+      ],
+      [
+        10,
+        1,
+        30,
+        67,
+        122,
+        1,
+        5
+      ],
+      [
+        2,
+        5,
+        36,
+        24,
+        5,
+        7,
+        0
+      ],
+      [
+        0,
+        8,
+        8,
+        49,
+        7,
+        4,
+        59
+      ]
+    ],
+    "full_accuracy": 0.5246331236897275,
+    "full_macro_f1": 0.41889043334718884
+  },
+  "asr": {
+    "reference_chars": 38723,
+    "edits": 3446,
+    "cer": 0.08899103891743924,
+    "empty_references": 0,
+    "empty_hypotheses": 0,
+    "total": 1908,
+    "available": 1908,
+    "rejected": 0,
+    "coverage": 1.0,
+    "accepted_metrics": {
+      "accuracy": 0.4979035639412998,
+      "macro_f1": 0.39701917346145565,
+      "weighted_f1": 0.48314989619460486,
+      "per_class_f1": {
+        "happy": 0.3630769230769231,
+        "sad": 0.2535211267605634,
+        "angry": 0.5407503234152652,
+        "neutral": 0.5813148788927336,
+        "surprised": 0.3793103448275862,
+        "disgusted": 0.14953271028037382,
+        "fearful": 0.5116279069767442
+      },
+      "per_class_support": {
+        "happy": 185,
+        "sad": 123,
+        "angry": 380,
+        "neutral": 770,
+        "surprised": 236,
+        "disgusted": 79,
+        "fearful": 135
+      },
+      "per_class_precision": {
+        "happy": 0.42142857142857143,
+        "sad": 0.3,
+        "angry": 0.5318066157760815,
+        "neutral": 0.5228215767634855,
+        "surprised": 0.45294117647058824,
+        "disgusted": 0.2857142857142857,
+        "fearful": 0.5365853658536586
+      },
+      "per_class_recall": {
+        "happy": 0.31891891891891894,
+        "sad": 0.21951219512195122,
+        "angry": 0.55,
+        "neutral": 0.6545454545454545,
+        "surprised": 0.326271186440678,
+        "disgusted": 0.10126582278481013,
+        "fearful": 0.4888888888888889
+      }
+    },
+    "full_set_metrics": {
+      "accuracy": 0.4979035639412998,
+      "macro_f1": 0.39701917346145565,
+      "weighted_f1": 0.48314989619460486,
+      "per_class_f1": {
+        "happy": 0.36307692307692313,
+        "sad": 0.2535211267605634,
+        "angry": 0.5407503234152652,
+        "neutral": 0.5813148788927335,
+        "surprised": 0.37931034482758624,
+        "disgusted": 0.14953271028037385,
+        "fearful": 0.5116279069767442
+      },
+      "per_class_support": {
+        "happy": 185,
+        "sad": 123,
+        "angry": 380,
+        "neutral": 770,
+        "surprised": 236,
+        "disgusted": 79,
+        "fearful": 135
+      }
+    },
+    "rejected_by_true_class": {
+      "happy": 0,
+      "sad": 0,
+      "angry": 0,
+      "neutral": 0,
+      "surprised": 0,
+      "disgusted": 0,
+      "fearful": 0
+    },
+    "scoring": {
+      "accepted_metrics": "computed on accepted samples only (result.available is True)",
+      "full_set_metrics": "computed on every sample: each rejection counts as an error in accuracy and as a false negative for its true class (never a false positive) in f1"
+    },
+    "labels": [
+      "happy",
+      "sad",
+      "angry",
+      "neutral",
+      "surprised",
+      "disgusted",
+      "fearful"
+    ],
+    "confusion_matrix": [
+      [
+        59,
+        2,
+        4,
+        109,
+        11,
+        0,
+        0
+      ],
+      [
+        4,
+        27,
+        22,
+        57,
+        5,
+        1,
+        7
+      ],
+      [
+        4,
+        14,
+        209,
+        122,
+        14,
+        5,
+        12
+      ],
+      [
+        58,
+        29,
+        83,
+        504,
+        54,
+        10,
+        32
+      ],
+      [
+        12,
+        7,
+        31,
+        104,
+        77,
+        0,
+        5
+      ],
+      [
+        3,
+        4,
+        35,
+        23,
+        5,
+        8,
+        1
+      ],
+      [
+        0,
+        7,
+        9,
+        45,
+        4,
+        4,
+        66
+      ]
+    ],
+    "full_accuracy": 0.4979035639412998,
+    "full_macro_f1": 0.39701917346145565
+  }
+}
