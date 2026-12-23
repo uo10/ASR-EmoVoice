@@ -7,6 +7,7 @@ import pytest
 
 from core.schemas import DATASET_LABELS
 from experiments import evaluate_asr as ev
+from experiments.evaluate_ser import SCORING_RULES
 
 
 @pytest.mark.parametrize(
@@ -95,6 +96,22 @@ def test_paired_evaluation(tmp_path, monkeypatch):
     assert asr["coverage"] == asr["cer"] == asr["full_accuracy"] == 0.5
     assert asr["accepted_metrics"]["accuracy"] == 1
     assert asr["full_macro_f1"] == pytest.approx(1 / 7)
+    for source in ("human", "asr"):
+        scores = summary[source]
+        assert scores["scoring"] == SCORING_RULES
+        assert scores["labels"] == list(DATASET_LABELS)
+        matrix = scores["confusion_matrix"]
+        assert len(matrix) == 7 and all(len(row) == 7 for row in matrix)
+        assert matrix[0][0] == 1
+        assert matrix[1][1] == int(source == "human")
+        assert scores["full_set_metrics"]["per_class_support"]["sad"] == 1
+        assert scores["accepted_metrics"]["per_class_support"]["sad"] == int(
+            source == "human"
+        )
+        assert scores["rejected_by_true_class"]["sad"] == int(source == "asr")
+        assert (
+            (tmp_path / f"{source}_confusion.png").read_bytes().startswith(b"\x89PNG")
+        )
     for name in ["human_predictions", "asr_predictions", "transcripts"]:
         with (tmp_path / f"{name}.csv").open(encoding="utf-8-sig", newline="") as f:
             assert [row["sample_id"] for row in csv.DictReader(f)] == calls

@@ -5,7 +5,12 @@ import sys
 import numpy as np
 import pytest
 
-from core.schemas import DATASET_LABELS, UNCERTAIN_LABEL, validate_distribution
+from core.schemas import (
+    DATASET_LABELS,
+    UNCERTAIN_LABEL,
+    EmotionResult,
+    validate_distribution,
+)
 from experiments import evaluate_text
 from semantic.text_emotion import predict_text_batch
 
@@ -15,6 +20,30 @@ def write_metadata(path, rows):
         writer = csv.writer(fh)
         writer.writerow(["sample_id", "split", "transcript", "emotion"])
         writer.writerows(rows)
+
+
+def test_rejection_changes_recall_without_adding_a_prediction():
+    rows = [{"emotion": label} for label in ("happy", "happy", "sad")]
+    predicted = EmotionResult(np.eye(7)[0], "happy", 1.0, 0.0)
+    rejected = EmotionResult(None, UNCERTAIN_LABEL, 0.0, 0.0, available=False)
+    scores = evaluate_text.classification_metrics(
+        rows, [predicted, rejected, predicted]
+    )
+    accepted = scores["accepted_metrics"]
+    full = scores["full_set_metrics"]
+    assert accepted["per_class_support"]["happy"] == 1
+    assert full["per_class_support"]["happy"] == 2
+    assert accepted["per_class_f1"]["happy"] == pytest.approx(2 / 3)
+    assert full["per_class_f1"]["happy"] == pytest.approx(0.5)
+    assert scores["full_macro_f1"] == pytest.approx(0.5 / 7)
+    assert full["weighted_f1"] == pytest.approx(1 / 3)
+    assert scores["confusion_matrix"][1][0] == 1
+    for label, row in zip(DATASET_LABELS, scores["confusion_matrix"], strict=True):
+        assert sum(row) == accepted["per_class_support"][label]
+        assert (
+            sum(row) + scores["rejected_by_true_class"][label]
+            == full["per_class_support"][label]
+        )
 
 
 def test_macbert_cli_exports_fusion_rows(monkeypatch, tmp_path):
@@ -128,6 +157,12 @@ def test_macbert_cli_exports_fusion_rows(monkeypatch, tmp_path):
     summary = json.loads((tmp_path / f"{tag}_metrics.json").read_text(encoding="utf-8"))
     assert summary["total"] == 4 and summary["rejected"] == 1
     assert summary["coverage"] == 0.75 and summary["full_accuracy"] == 0.5
+    full = summary["full_set_metrics"]
+    assert full["accuracy"] == summary["full_accuracy"]
+    assert full["macro_f1"] == summary["full_macro_f1"]
+    assert full["per_class_support"]["angry"] == 1
+    assert summary["rejected_by_true_class"]["angry"] == 1
+    assert sum(map(sum, summary["confusion_matrix"])) == 3
     assert summary["inference_ms"] >= 0
     assert summary["mean_latency_ms"] == pytest.approx(summary["inference_ms"] / 3)
     metrics = summary["accepted_metrics"]
@@ -151,7 +186,11 @@ def test_all_empty_batch_retains_test_rows(monkeypatch, tmp_path):
 
     monkeypatch.setattr(evaluate_text, "MacBERTEmotion", backend)
     summary = evaluate_text.evaluate(metadata=metadata, results_dir=tmp_path)
-    assert summary["accepted_metrics"] == {}
+    assert summary["accepted_metrics"] is None
+    assert summary["full_set_metrics"]["per_class_support"]["sad"] == 1
+    assert summary["rejected_by_true_class"]["sad"] == 1
+    assert summary["full_macro_f1"] == 0
+    assert summary["confusion_matrix"] == [[0] * 7 for _ in range(7)]
     assert (
         summary["coverage"] == summary["full_accuracy"] == summary["inference_ms"] == 0
     )

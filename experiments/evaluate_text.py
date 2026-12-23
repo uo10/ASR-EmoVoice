@@ -16,18 +16,14 @@ import time
 from pathlib import Path
 
 import numpy as np
-from sklearn.metrics import (
-    ConfusionMatrixDisplay,
-    accuracy_score,
-    confusion_matrix,
-    precision_recall_fscore_support,
-)
+from sklearn.metrics import ConfusionMatrixDisplay, confusion_matrix
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.schemas import DATASET_LABELS, NUM_CLASSES, EmotionResult  # noqa: E402
+from experiments.evaluate_ser import compute_metrics  # noqa: E402
 from scripts.prepare_emotiontalk import split_of  # noqa: E402
 from semantic.macbert import DEFAULT_MODEL_DIR, MacBERTEmotion  # noqa: E402
 from semantic.text_emotion import predict_text_batch  # noqa: E402
@@ -84,35 +80,60 @@ def load_split(metadata: Path, split: str, limit: int = 0) -> list[dict[str, str
     return rows[:limit] if limit else rows
 
 
-def accepted_metrics(y_true: list[str], y_pred: list[str]) -> dict:
-    if not y_true:
-        return {}
-    precision, recall, f1, support = precision_recall_fscore_support(
-        y_true, y_pred, labels=list(DATASET_LABELS), zero_division=0
-    )
+def classification_metrics(
+    rows: list[dict[str, str]], results: list[EmotionResult]
+) -> dict:
+    """Use the SER scoring contract and keep rejected samples outside the 7x7 matrix."""
+    records = [
+        {"truth": row["emotion"], "result": result}
+        for row, result in zip(rows, results, strict=True)
+    ]
+    metrics = compute_metrics(records)
+    accepted = metrics["accepted_metrics"]
+    full = metrics["full_set_metrics"]
+    available = [record for record in records if record["result"].available]
+    matrix = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=int)
+    if available:
+        matrix = confusion_matrix(
+            [r["truth"] for r in available],
+            [r["result"].label for r in available],
+            labels=list(DATASET_LABELS),
+        )
+    support = matrix.sum(axis=1)
+    predicted = matrix.sum(axis=0)
+    rejected = metrics["rejected_by_true_class"]
+    full["per_class_support"] = {
+        label: int(support[i]) + rejected[label]
+        for i, label in enumerate(DATASET_LABELS)
+    }
+    if accepted is not None:
+        # Preserve the existing text evaluator's precision and recall fields.
+        accepted["per_class_precision"] = {
+            label: float(matrix[i, i] / max(predicted[i], 1))
+            for i, label in enumerate(DATASET_LABELS)
+        }
+        accepted["per_class_recall"] = {
+            label: float(matrix[i, i] / max(support[i], 1))
+            for i, label in enumerate(DATASET_LABELS)
+        }
     return {
-        "accuracy": float(accuracy_score(y_true, y_pred)),
-        "macro_f1": float(f1.mean()),
-        "weighted_f1": float(np.average(f1, weights=support)),
-        "per_class_precision": dict(zip(DATASET_LABELS, precision.tolist())),
-        "per_class_recall": dict(zip(DATASET_LABELS, recall.tolist())),
-        "per_class_f1": dict(zip(DATASET_LABELS, f1.tolist())),
-        "per_class_support": dict(zip(DATASET_LABELS, support.tolist())),
+        **metrics,
+        "labels": list(DATASET_LABELS),
+        "confusion_matrix": matrix.tolist(),
+        "full_accuracy": full["accuracy"],
+        "full_macro_f1": full["macro_f1"],
     }
 
 
-def save_confusion(y_true: list[str], y_pred: list[str], path: Path) -> None:
+def save_confusion(matrix: list[list[int]], path: Path) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    matrix = (
-        confusion_matrix(y_true, y_pred, labels=list(DATASET_LABELS))
-        if y_true
-        else np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=int)
+    display = ConfusionMatrixDisplay(
+        np.asarray(matrix), display_labels=list(DATASET_LABELS)
     )
-    display = ConfusionMatrixDisplay(matrix, display_labels=list(DATASET_LABELS))
     display.plot(xticks_rotation=45, cmap="Blues", values_format="d")
     plt.tight_layout()
     plt.savefig(path, dpi=150)
@@ -182,27 +203,15 @@ def evaluate(
                 flush=True,
             )
 
-    y_true, y_pred = [], []
-    for row, result in zip(rows, results, strict=True):
-        if result.available:
-            y_true.append(row["emotion"])
-            y_pred.append(result.label)
-
-    available = len(y_true)
-    metrics = accepted_metrics(y_true, y_pred)
+    scores = classification_metrics(rows, results)
+    available = scores["available"]
     inference_ms = sum(result.latency_ms for result in results)
     summary = {
         "backend": "macbert",
         "model": str(checkpoint),
         "split": split,
         "batch_size": batch_size,
-        "labels": list(DATASET_LABELS),
-        "total": total,
-        "available": available,
-        "rejected": total - available,
-        "coverage": available / total,
-        "full_accuracy": sum(a == b for a, b in zip(y_true, y_pred)) / total,
-        "accepted_metrics": metrics,
+        **scores,
         "inference_ms": inference_ms,
         "mean_latency_ms": inference_ms / available if available else 0.0,
     }
@@ -211,7 +220,7 @@ def evaluate(
     if limit:
         tag += f"_limit{limit}"
 
-    save_confusion(y_true, y_pred, results_dir / f"{tag}_confusion.png")
+    save_confusion(scores["confusion_matrix"], results_dir / f"{tag}_confusion.png")
     save_predictions(rows, results, results_dir / f"{tag}_predictions.csv")
     (results_dir / f"{tag}_metrics.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -221,11 +230,15 @@ def evaluate(
     print(
         f"total: {total} | available: {available} | coverage: {available / total:.4f}"
     )
+    metrics = scores["accepted_metrics"]
     if metrics:
         print(
             f"accepted-only: Acc {metrics['accuracy']:.4f} | "
             f"Macro-F1 {metrics['macro_f1']:.4f}"
         )
+    print(
+        f"full-set: Acc {scores['full_accuracy']:.4f} | Macro-F1 {scores['full_macro_f1']:.4f}"
+    )
     print(
         f"inference: {inference_ms:.1f} ms | mean: {summary['mean_latency_ms']:.3f} ms"
     )

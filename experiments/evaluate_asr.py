@@ -11,8 +11,9 @@ from experiments.evaluate_text import (
     METADATA_PATH,
     PROJECT_ROOT,
     RESULTS_DIR,
-    accepted_metrics,
+    classification_metrics,
     load_split,
+    save_confusion,
     save_predictions,
 )
 from semantic.asr import clean_transcript
@@ -94,20 +95,7 @@ def score(rows, texts, backend, batch_size, path):
             predict_text_batch(texts[start : start + batch_size], backend=backend)
         )
     save_predictions(rows, results, path)
-    truth = [row["emotion"] for row in rows]
-    labels = [r.label for r in results]
-    # 'uncertain' is outside the seven classes, so abstentions count as misses.
-    full = accepted_metrics(truth, labels)
-    keep = [i for i, r in enumerate(results) if r.available]
-    return {
-        "available": len(keep),
-        "coverage": len(keep) / len(rows),
-        "full_accuracy": full["accuracy"],
-        "full_macro_f1": full["macro_f1"],
-        "accepted_metrics": accepted_metrics(
-            [truth[i] for i in keep], [labels[i] for i in keep]
-        ),
-    }
+    return classification_metrics(rows, results)
 
 
 def main():
@@ -145,6 +133,7 @@ def main():
                 rows, texts, backend, args.batch_size, out / f"{name}_predictions.csv"
             ),
         }
+        save_confusion(summary[name]["confusion_matrix"], out / f"{name}_confusion.png")
     data = json.dumps(summary, ensure_ascii=False, indent=2)
     (out / "metrics.json").write_text(data + "\n", encoding="utf-8")
     print(data)
