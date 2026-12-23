@@ -121,8 +121,13 @@ def uncertain_fusion() -> FusionResult:
 
 
 def _acoustic_stage(audio: AudioSample) -> EmotionResult:
-    """Run the acoustic branch through the public contract."""
-    from acoustic.pretrained_ser import predict_acoustic
+    """Run the acoustic branch through the selected delivery backend.
+
+    B selected frozen HuBERT Base + SVM (docs/baseline_results.md); the
+    exported bundle and encoder are loaded lazily inside ``acoustic.hubert_ser``.
+    A missing bundle or encoder raises and ``_run_stage`` degrades the branch.
+    """
+    from acoustic.hubert_ser import predict_acoustic
 
     return predict_acoustic(audio)
 
