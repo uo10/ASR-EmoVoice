@@ -1,5 +1,7 @@
 # Architecture and contracts
 
+See [Acoustic charts in Electron](acoustic-visualization.md) for the event format and rendering rules.
+
 Input -> audio preprocessing -> parallel acoustic and semantic branches -> fusion -> dialogue/LLM -> TTS.
 
 File input (`core.pipeline.process_audio`) and reviewed desktop input (`interaction.speech.respond`) share `core.pipeline.process_turn`. The desktop supplies the retained 16 kHz waveform and corrected transcript, skips a second ASR pass and controls playback separately. The acoustic branch uses the local emotion2vec+ backend in `models/emotion2vec_plus_large`. If it fails, the semantic branch can still supply the prediction.
