@@ -37,7 +37,6 @@ from sklearn.metrics import (
 from core.schemas import DATASET_LABELS, UNCERTAIN_LABEL
 
 FEATURES_PATH = PROJECT_ROOT / "data/processed/features.npz"
-MODELS_DIR = PROJECT_ROOT / "models"
 RESULTS_DIR = PROJECT_ROOT / "experiments/results"
 
 PREDICTION_COLUMNS = [
@@ -66,34 +65,11 @@ def predict_emotion2vec(audio_path: str):
 
 
 def predict_traditional(audio_path: str, model_name: str):
-    import joblib
-
-    from audio.feature_extraction import extract_features
+    """Preprocess one file and delegate to the shared traditional entry point."""
+    from acoustic.traditional_ser import predict_acoustic
     from audio.preprocessing import preprocess
-    from core.schemas import AudioSample, EmotionResult
 
-    bundle = joblib.load(MODELS_DIR / f"acoustic_{model_name}.joblib")
-    start, stop = bundle["feature_slice"]
-    features = extract_features(preprocess(str(PROJECT_ROOT / audio_path)))[start:stop]
-
-    started = time.perf_counter()
-    pipeline = bundle["pipeline"]
-    probabilities = pipeline.predict_proba(features.reshape(1, -1))[0]
-    latency_ms = (time.perf_counter() - started) * 1000.0
-
-    index = {label: position for position, label in enumerate(bundle["labels"])}
-    aligned = np.zeros(len(DATASET_LABELS), dtype=np.float64)
-    for column, class_name in enumerate(bundle["classes"]):
-        aligned[index[class_name]] = probabilities[column]
-    label = DATASET_LABELS[int(np.argmax(aligned))]
-    return EmotionResult(
-        probabilities=aligned,
-        label=label,
-        confidence=float(np.max(aligned)),
-        latency_ms=latency_ms,
-        available=True,
-        quality=1.0,
-    )
+    return predict_acoustic(preprocess(str(PROJECT_ROOT / audio_path)), model=model_name)
 
 
 def save_confusion(y_true: np.ndarray, y_pred: np.ndarray, path: Path) -> None:

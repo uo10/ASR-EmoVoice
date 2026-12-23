@@ -153,7 +153,7 @@ def test_preprocess_failure_degrades_everything(monkeypatch):
 
 
 def test_acoustic_not_implemented_degrades_to_text_only(stub_stages):
-    # This is the current state of B's predict_acoustic.
+    # A backend that raises must degrade rather than fabricate a prediction.
     stub_stages.setattr(
         pipeline,
         "_acoustic_stage",
