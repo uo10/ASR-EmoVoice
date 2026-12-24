@@ -1,44 +1,55 @@
 # Frozen Split Protocol
 
-> Owner: B | Version: `strict_9to1_v1` | Status: frozen, shared with A/C
+> Owner: B | Version: `official_9to1_v1` | Status: frozen, shared with A/C
 > Issue: [#10](https://github.com/uo10/ASR-EmoVoice/issues/10) (B1-04)
 
 ## 1. Main protocol
 
-All reported acoustic and fusion results use `strict_9to1_val`: the official
-EmotionTalk G-group speaker-disjoint split, with a validation block carved out
-of the official train block.
+All reported acoustic and fusion results use `official_9to1`: the official
+EmotionTalk G-group release split exported verbatim, matching the paper
+(Table 7).
 
 | Split | Samples | Speakers | Source |
 |---|---:|---:|---|
-| train | 13,665 | 12 | official train minus val speakers |
-| val | 1,748 | 1 | speaker `11`, selected from official train |
-| test | 1,929 | 4 | official G-group test |
+| train | 15,413 | 13 | official train (05–19 except 13, 15) |
+| val | 1,908 | 4 | official val (01, 02, 13, 15) |
+| test | 1,929 | 4 | official test (02, 13, 20, 21) |
 
-Speaker overlap between every pair of splits is empty (`train_val`,
-`train_test`, `val_test`).
+Cross-split speaker overlap:
 
-### Why this variant exists
+| Pair | Shared speakers |
+|---|---|
+| `train_val` | none |
+| `train_test` | none |
+| `val_test` | **02, 13** (793 of 1,929 test rows, 41.1%) |
 
-The legacy `strict_9to1` protocol kept only train/test and dropped validation,
-so thresholds and static fusion weights had nowhere to be tuned. This variant
-adds a validation block that is speaker-disjoint from both train and test.
+### Why the official split is the main protocol
 
-The official val block (1,908 samples) is **not** used: `docs/baseline_results.md`
-already records that it shares speakers 02 and 13 with test, which would leak
-speaker information into threshold selection.
+1. It matches the paper's release split, so acoustic numbers are directly
+   comparable with published EmotionTalk results.
+2. The text branch (`experiments/evaluate_text.py`) reads the original `split`
+   column from `metadata.csv`, so acoustic and text predictions already share
+   this mapping.
+3. Train is speaker-disjoint from both val and test, so the **test** numbers
+   are not contaminated by speaker leakage.
 
 `random_9to1` (17,321 / 1,929, 19 shared speakers) remains an upper-bound
 reference only and must not be reported next to the main protocol.
 
-## 2. Validation rule
+## 2. How val may be used
 
-1. Candidate speakers are the 13 speakers of the official train block.
-2. Speakers are ranked by `sha256("emovoice-strict9to1-v1:" + speaker_id)`.
-3. Speakers are added in that order until the validation block reaches 10% of
-   the official train size (1,748 / 15,413 = 11.3% here) and all seven labels
-   are present. The first ranked speaker already satisfies both conditions.
-4. Test speakers are never candidates, so the three splits stay disjoint.
+`val` shares speakers 02 and 13 with `test`. Both speakers contribute 793 of
+the 1,929 test rows, so parameters selected on `val` can be optimistic for
+those speakers.
+
+Therefore:
+
+- `val` is for **early stopping and coarse selection only** (learning rate,
+  epoch count, rejection thresholds, static fusion weight).
+- Final numbers are reported on `test` **once**, using the parameters chosen
+  on `val`.
+- Reports must state that `val` and `test` share speakers 02 and 13, and must
+  not claim that all three splits are speaker-disjoint.
 
 ## 3. Files and hashes
 
@@ -48,13 +59,13 @@ them out of band and verify the hash before use.
 
 | File | SHA-256 |
 |---|---|
-| `strict_9to1_val.csv` (train/val/test) | `a83dbfe7869e5365122186dde5499f7364cdb6ef5fdb856a428dab78cada19b8` |
-| `strict_9to1.csv` (legacy train/test) | `8ecc6f19cdabd26e52972ee34c450906befb6605a5c32f85d857021aa0610fa3` |
-| `strict_9to1_val_manifest.json` | contains both hashes, counts, class support |
+| `official_9to1.csv` (train/val/test) | `4c2cf733b2704fd8c88389f06f10931a289dafa55dcf842605c3a3ce6f61b662` |
+| `official_9to1_manifest.json` | contains the hash above, counts, class support, overlaps |
+| `strict_9to1.csv` (train/test, no val) | `8ecc6f19cdabd26e52972ee34c450906befb6605a5c32f85d857021aa0610fa3` |
 
-`strict_9to1.csv` is kept unchanged for scripts that only understand train/test.
-It is exactly the frozen protocol with the validation rows folded back into
-train.
+`strict_9to1.csv` is the official train/test pair with `val` folded back into
+train. It stays for scripts that only understand `train`/`test`; its numbers
+equal `official_9to1` on the test set.
 
 ## 4. How to consume it
 
@@ -63,8 +74,8 @@ train.
   `experiments/evaluate_text.py` reads `data/processed/metadata.csv`. The
   generator verifies both files have identical `sample_id` sets and agree on
   `emotion`, `speaker_id` and the official split before writing the frozen CSV.
-- `evaluate_text.py` must join `metadata.csv` to `strict_9to1_val.csv` instead
-  of trusting the original `split` column.
+- `experiments/evaluate_fusion.py` joins acoustic and text prediction CSVs on
+  `sample_id`; run `--select` on `val` and evaluate variants on `test`.
 - Tune thresholds and static fusion weights on `val` only; evaluate `test` once.
 
 ## 5. Regenerate and verify
@@ -78,13 +89,13 @@ loudly when `metadata.csv` and `features.npz` disagree, and prints the
 per-split speaker overlap. To verify a received copy:
 
 ```console
-python -c "import hashlib;print(hashlib.sha256(open('strict_9to1_val.csv','rb').read()).hexdigest())"
+python -c "import hashlib;print(hashlib.sha256(open('official_9to1.csv','rb').read()).hexdigest())"
 ```
 
 ## 6. Known limitations
 
-- The validation block is a single speaker (1,748 samples). It is speaker-
-  disjoint but narrower than a multi-speaker validation set; threshold choices
-  should be re-checked on `train` cross-validation if they look unstable.
-- The official val block remains unused by design; results must state that
-  `strict_9to1_val` is the protocol, not the paper's original val split.
+- `val` and `test` share speakers 02 and 13 (793 of 1,929 test rows). Anything
+  selected on `val` should be treated as slightly optimistic for test; this is
+  the paper's own split and is standard practice, but it must be stated.
+- The official val block is used by the main protocol, so results must state
+  that `official_9to1` is the protocol and that `val`/`test` share speakers.

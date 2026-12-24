@@ -2,14 +2,14 @@
 
 > Date: 2026-12-08 (commit 2f1f5ba on branch feature/acoustic) | Owner: B
 > Dataset: EmotionTalk | Split: G-group speaker-independent (train 15413 / val 1908 / test 1929) | 7-class
-> Frozen protocol going forward: `strict_9to1_val` (train 13665 / val 1748 / test 1929), see [split_protocol.md](split_protocol.md). The numbers below predate that validation carve-out and use the official G split.
+> Frozen protocol going forward: `official_9to1` (train 15413 / val 1908 / test 1929), see [split_protocol.md](split_protocol.md). It is the official G split exported verbatim; `val` shares speakers 02 and 13 with `test`, so it is used for early stopping and coarse selection only, and final numbers are reported on `test`.
 
 ## Selected acoustic backend
 
-The delivery backend is **HuBERT Base (frozen) + SVM** (`strict_9to1`: Acc 24.73%,
-Macro-F1 0.2110, UA 0.2551, coverage 100%). It has the highest strict Macro-F1
-and UA of the 14 configurations; the classifier is trained on our own train
-block rather than using a pretrained head as-is.
+The delivery backend is **HuBERT Base (frozen) + SVM** (`official_9to1` test:
+Acc 24.73%, Macro-F1 0.2110, UA 0.2551, coverage 100%). It has the highest
+Macro-F1 and UA of the 14 configurations; the classifier is trained on our own
+train block rather than using a pretrained head as-is.
 
 | Artifact | Path |
 |---|---|
@@ -25,10 +25,13 @@ Caveats for downstream use:
 - Probabilities are `softmax(decision_function)`, not calibrated probabilities.
   They are valid for entropy weighting but must not be reported as calibrated
   confidence.
-- The exported bundle trains on the full official train block (15,413), which
-  includes the 1,748 rows carved out as `strict_9to1_val`. If fusion weights or
-  thresholds are tuned on that val block, retrain the acoustic SVM on the
-  13,665-row train split first, otherwise fusion tuning leaks.
+- The exported bundle trains on the full official train block (15,413); the
+  main protocol's `val` (1,908 rows across speakers 01/02/13/15) is unseen by
+  the classifier.
+- The main protocol's `val` and `test` share speakers 02 and 13 (793 of 1,929
+  test rows). Parameters selected on `val` are therefore slightly optimistic
+  for `test`; reports must state this instead of claiming speaker-disjoint
+  validation.
 - Each utterance runs through a 360 MB transformer; GPU is strongly recommended
   (`EMOVOICE_HUBERT_DEVICE=cpu` forces CPU for smoke tests).
 
@@ -46,7 +49,7 @@ upper-bound reference only.
 | P3 | 89-dim Full + RandomForest | Same 89-dim as P2 | RF, `class_weight='balanced_subsample'`, n_est∈{200,400} grid | Tree-based alternative |
 | P4 | emotion2vec+ zero-shot | — | emotion2vec_plus_large (HuggingFace) | Frozen embedding + cosine-sim to class prompt embeddings |
 
-**All four share the exact same train/val/test split.** Hyperparameter selection uses val Macro-F1; test is evaluated once with the best val checkpoint. StandardScaler is fit on train only and applied to val/test.
+**All four share the exact same split (`official_9to1`: train 15413 / val 1908 / test 1929).** Hyperparameter selection uses val Macro-F1; test is evaluated once with the best val checkpoint. StandardScaler is fit on train only and applied to val/test.
 
 Additional reference: always-predict-neutral baseline computed on the same test split.
 

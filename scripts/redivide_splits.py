@@ -1,23 +1,23 @@
 """Build the re-split protocols, freeze the main one, and archive them. Owner: B.
 
 Protocols
+    official_9to1 : the frozen MAIN protocol. The official EmotionTalk G-group
+              release split exported verbatim (train 15413 / val 1908 / test
+              1929), matching the paper (Table 7) and the text branch, which
+              reads the same ``split`` column from metadata.csv. Train is
+              speaker-disjoint from both val and test; val and test share
+              speakers 02 and 13, so val is only for early stopping and coarse
+              selection and the final numbers are reported on test once.
     random  : stratified 9:1 by emotion, speakers may cross the split
               (relaxed upper bound; the official val block is folded into train).
-    strict  : the existing G-group speaker-disjoint split, with val dropped
+    strict  : the same G-group split with val dropped
               (train 15413 / test 1929, no shared speaker between train/test).
-              Its sizes 15413 / 1908 / 1929 match the official EmotionTalk
-              release split (paper Table 7), so this is the paper-comparable one.
-    strict_9to1_val : the frozen main protocol. Same train/test as strict, but a
-              speaker-disjoint validation block is carved out of the official
-              train block so threshold and weight search never touch test.
-              The official val block stays unused because its speakers also
-              appear in test (see docs/split_protocol.md).
 
 Outputs
+    experiments/results/redivide/splits/official_9to1.csv
+    experiments/results/redivide/splits/official_9to1_manifest.json
     experiments/results/redivide/splits/random_9to1.csv
     experiments/results/redivide/splits/strict_9to1.csv
-    experiments/results/redivide/splits/strict_9to1_val.csv
-    experiments/results/redivide/splits/strict_9to1_val_manifest.json
     experiments/results/redivide/splits/split_summary.json
 
 Usage
@@ -48,9 +48,7 @@ METADATA_PATH = PROJECT_ROOT / "data/processed/metadata.csv"
 OUT_DIR = PROJECT_ROOT / "experiments/results/redivide/splits"
 SEED = 42
 TEST_SIZE = 1929
-VALIDATION_FRACTION = 0.1
-SPLIT_VERSION = "strict_9to1_v1"
-SPEAKER_HASH_PREFIX = "emovoice-strict9to1-v1:"
+OFFICIAL_VERSION = "official_9to1_v1"
 
 
 def save_split(name: str, sample_ids, emotions, speakers, assignment) -> dict:
@@ -146,39 +144,6 @@ def check_metadata_alignment(sample_ids, emotions, speakers, origin) -> None:
     print(f"metadata alignment: {len(metadata)} sample ids match features.npz", flush=True)
 
 
-def select_validation_speakers(speakers, origin, emotions, fraction) -> list[str]:
-    """Pick speakers from the official train block for a speaker-disjoint val.
-
-    Speakers are ranked by a stable SHA-256 of their id, then added until the
-    validation block reaches ``fraction`` of the train samples and every label
-    is represented. Test speakers are never candidates.
-    """
-    train_mask = origin == "train"
-    ranked = sorted(
-        set(speakers[train_mask].tolist()),
-        key=lambda speaker: hashlib.sha256(
-            f"{SPEAKER_HASH_PREFIX}{speaker}".encode()
-        ).hexdigest(),
-    )
-    target = max(1, int(round(fraction * int(train_mask.sum()))))
-
-    chosen: list[str] = []
-    val_count = 0
-    for speaker in ranked:
-        chosen.append(speaker)
-        val_count += int(np.sum(train_mask & (speakers == speaker)))
-        covered = set(
-            emotions[train_mask & np.isin(speakers, chosen)].tolist()
-        )
-        if val_count >= target and set(DATASET_LABELS) <= covered:
-            break
-
-    overlap = set(chosen) & set(speakers[origin == "test"].tolist())
-    if overlap:
-        raise ValueError(f"validation speakers overlap test speakers: {sorted(overlap)}")
-    return chosen
-
-
 def save_frozen_strict(
     name: str,
     sample_ids,
@@ -256,42 +221,34 @@ def main() -> None:
 
     check_metadata_alignment(sample_ids, emotions, speakers, origin)
 
-    # --- strict: reuse the official G-group split, drop val ---
-    strict = np.where(origin == "train", "train", np.where(origin == "test", "test", ""))
-    strict_summary = save_split("strict_9to1", sample_ids, emotions, speakers, strict)
-
-    # --- frozen main protocol: strict train/test plus speaker-disjoint val ---
-    val_speakers = select_validation_speakers(
-        speakers, origin, emotions, VALIDATION_FRACTION
-    )
-    train_mask = origin == "train"
-    frozen = np.full(len(sample_ids), "", dtype=object)
-    frozen[origin == "test"] = "test"
-    frozen[train_mask] = "train"
-    frozen[train_mask & np.isin(speakers, val_speakers)] = "val"
-    frozen_summary = save_frozen_strict(
-        "strict_9to1_val",
+    # --- official: the frozen main protocol, exported verbatim ---
+    val_speakers_official = sorted(set(speakers[origin == "val"].tolist()))
+    test_speakers_official = sorted(set(speakers[origin == "test"].tolist()))
+    official_summary = save_frozen_strict(
+        "official_9to1",
         sample_ids,
         emotions,
         speakers,
-        frozen,
-        SPLIT_VERSION,
+        origin.copy(),
+        OFFICIAL_VERSION,
         {
-            "base": "official G-group train/test; official val block unused",
-            "validation": "speaker-disjoint SHA-256 ranking inside official train",
-            "speaker_hash_prefix": SPEAKER_HASH_PREFIX,
-            "validation_fraction": VALIDATION_FRACTION,
-            "validation_speakers": val_speakers,
-            "official_val_note": "official val shares speakers with test, so it cannot be used",
+            "base": "official EmotionTalk G-group release split, exported verbatim",
+            "validation": "official val block",
+            "valset_speakers": val_speakers_official,
+            "test_speakers": test_speakers_official,
+            "val_test_overlap": sorted(
+                set(val_speakers_official) & set(test_speakers_official)
+            ),
+            "usage": (
+                "val has speakers in common with test; use it for early stopping "
+                "and coarse selection only, report test once"
+            ),
         },
     )
-    frozen_summary["legacy_no_val_csv"] = {
-        "csv": strict_summary["path"],
-        "sha256": sha256_file(PROJECT_ROOT / strict_summary["path"]),
-    }
-    (OUT_DIR / "strict_9to1_val_manifest.json").write_text(
-        json.dumps(frozen_summary, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+
+    # --- strict: reuse the official G-group split, drop val ---
+    strict = np.where(origin == "train", "train", np.where(origin == "test", "test", ""))
+    strict_summary = save_split("strict_9to1", sample_ids, emotions, speakers, strict)
 
     # --- random: stratified 9:1 over the whole dataset ---
     indices = np.arange(len(sample_ids))
@@ -306,9 +263,10 @@ def main() -> None:
     summary = {
         "seed": SEED,
         "test_size": TEST_SIZE,
+        "main_protocol": "official_9to1",
+        "official_9to1": official_summary,
         "strict": strict_summary,
         "random": random_summary,
-        "strict_9to1_val": frozen_summary,
     }
     (OUT_DIR / "split_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"

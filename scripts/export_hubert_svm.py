@@ -117,7 +117,7 @@ def main() -> None:
         "test_size": int(test_mask.sum()),
         "fit_seconds": round(fit_seconds, 2),
         "reference_metrics": {"accuracy": accuracy, "macro_f1": macro_f1},
-        "protocol": "strict_9to1 (official train / official test)",
+        "protocol": "official_9to1 (official train / official test)",
     }
 
     out_path = Path(args.out)
