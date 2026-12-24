@@ -1,23 +1,20 @@
 """Build the re-split protocols, freeze the main one, and archive them. Owner: B.
 
 Protocols
-    official_9to1 : the frozen MAIN protocol. The official EmotionTalk G-group
+    strict_9to1 : the frozen MAIN protocol. The official EmotionTalk G-group
               release split exported verbatim (train 15413 / val 1908 / test
               1929), matching the paper (Table 7) and the text branch, which
               reads the same ``split`` column from metadata.csv. Train is
               speaker-disjoint from both val and test; val and test share
               speakers 02 and 13, so val is only for early stopping and coarse
               selection and the final numbers are reported on test once.
-    random  : stratified 9:1 by emotion, speakers may cross the split
+    random_9to1 : stratified 9:1 by emotion, speakers may cross the split
               (relaxed upper bound; the official val block is folded into train).
-    strict  : the same G-group split with val dropped
-              (train 15413 / test 1929, no shared speaker between train/test).
 
 Outputs
-    experiments/results/redivide/splits/official_9to1.csv
-    experiments/results/redivide/splits/official_9to1_manifest.json
-    experiments/results/redivide/splits/random_9to1.csv
     experiments/results/redivide/splits/strict_9to1.csv
+    experiments/results/redivide/splits/strict_9to1_manifest.json
+    experiments/results/redivide/splits/random_9to1.csv
     experiments/results/redivide/splits/split_summary.json
 
 Usage
@@ -48,7 +45,7 @@ METADATA_PATH = PROJECT_ROOT / "data/processed/metadata.csv"
 OUT_DIR = PROJECT_ROOT / "experiments/results/redivide/splits"
 SEED = 42
 TEST_SIZE = 1929
-OFFICIAL_VERSION = "official_9to1_v1"
+SPLIT_VERSION = "strict_9to1_v2"
 
 
 def save_split(name: str, sample_ids, emotions, speakers, assignment) -> dict:
@@ -221,34 +218,28 @@ def main() -> None:
 
     check_metadata_alignment(sample_ids, emotions, speakers, origin)
 
-    # --- official: the frozen main protocol, exported verbatim ---
-    val_speakers_official = sorted(set(speakers[origin == "val"].tolist()))
-    test_speakers_official = sorted(set(speakers[origin == "test"].tolist()))
-    official_summary = save_frozen_strict(
-        "official_9to1",
+    # --- strict: the frozen main protocol, the official split exported verbatim ---
+    val_speakers = sorted(set(speakers[origin == "val"].tolist()))
+    test_speakers = sorted(set(speakers[origin == "test"].tolist()))
+    strict_summary = save_frozen_strict(
+        "strict_9to1",
         sample_ids,
         emotions,
         speakers,
         origin.copy(),
-        OFFICIAL_VERSION,
+        SPLIT_VERSION,
         {
             "base": "official EmotionTalk G-group release split, exported verbatim",
             "validation": "official val block",
-            "valset_speakers": val_speakers_official,
-            "test_speakers": test_speakers_official,
-            "val_test_overlap": sorted(
-                set(val_speakers_official) & set(test_speakers_official)
-            ),
+            "val_speakers": val_speakers,
+            "test_speakers": test_speakers,
+            "val_test_overlap": sorted(set(val_speakers) & set(test_speakers)),
             "usage": (
                 "val has speakers in common with test; use it for early stopping "
                 "and coarse selection only, report test once"
             ),
         },
     )
-
-    # --- strict: reuse the official G-group split, drop val ---
-    strict = np.where(origin == "train", "train", np.where(origin == "test", "test", ""))
-    strict_summary = save_split("strict_9to1", sample_ids, emotions, speakers, strict)
 
     # --- random: stratified 9:1 over the whole dataset ---
     indices = np.arange(len(sample_ids))
@@ -263,10 +254,9 @@ def main() -> None:
     summary = {
         "seed": SEED,
         "test_size": TEST_SIZE,
-        "main_protocol": "official_9to1",
-        "official_9to1": official_summary,
-        "strict": strict_summary,
-        "random": random_summary,
+        "main_protocol": "strict_9to1",
+        "strict_9to1": strict_summary,
+        "random_9to1": random_summary,
     }
     (OUT_DIR / "split_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"

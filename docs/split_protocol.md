@@ -1,11 +1,11 @@
 # Frozen Split Protocol
 
-> Owner: B | Version: `official_9to1_v1` | Status: frozen, shared with A/C
+> Owner: B | Version: `strict_9to1_v2` | Status: frozen, shared with A/C
 > Issue: [#10](https://github.com/uo10/ASR-EmoVoice/issues/10) (B1-04)
 
 ## 1. Main protocol
 
-All reported acoustic and fusion results use `official_9to1`: the official
+All reported acoustic and fusion results use `strict_9to1`: the official
 EmotionTalk G-group release split exported verbatim, matching the paper
 (Table 7).
 
@@ -23,7 +23,7 @@ Cross-split speaker overlap:
 | `train_test` | none |
 | `val_test` | **02, 13** (793 of 1,929 test rows, 41.1%) |
 
-### Why the official split is the main protocol
+### Why the official split
 
 1. It matches the paper's release split, so acoustic numbers are directly
    comparable with published EmotionTalk results.
@@ -59,13 +59,9 @@ them out of band and verify the hash before use.
 
 | File | SHA-256 |
 |---|---|
-| `official_9to1.csv` (train/val/test) | `4c2cf733b2704fd8c88389f06f10931a289dafa55dcf842605c3a3ce6f61b662` |
-| `official_9to1_manifest.json` | contains the hash above, counts, class support, overlaps |
-| `strict_9to1.csv` (train/test, no val) | `8ecc6f19cdabd26e52972ee34c450906befb6605a5c32f85d857021aa0610fa3` |
-
-`strict_9to1.csv` is the official train/test pair with `val` folded back into
-train. It stays for scripts that only understand `train`/`test`; its numbers
-equal `official_9to1` on the test set.
+| `strict_9to1.csv` (train/val/test) | `4c2cf733b2704fd8c88389f06f10931a289dafa55dcf842605c3a3ce6f61b662` |
+| `strict_9to1_manifest.json` | contains the hash above, counts, class support, overlaps |
+| `random_9to1.csv` | `random_9to1`, upper-bound reference only |
 
 ## 4. How to consume it
 
@@ -89,7 +85,7 @@ loudly when `metadata.csv` and `features.npz` disagree, and prints the
 per-split speaker overlap. To verify a received copy:
 
 ```console
-python -c "import hashlib;print(hashlib.sha256(open('official_9to1.csv','rb').read()).hexdigest())"
+python -c "import hashlib;print(hashlib.sha256(open('strict_9to1.csv','rb').read()).hexdigest())"
 ```
 
 ## 6. Known limitations
@@ -98,4 +94,4 @@ python -c "import hashlib;print(hashlib.sha256(open('official_9to1.csv','rb').re
   selected on `val` should be treated as slightly optimistic for test; this is
   the paper's own split and is standard practice, but it must be stated.
 - The official val block is used by the main protocol, so results must state
-  that `official_9to1` is the protocol and that `val`/`test` share speakers.
+  that `strict_9to1` is the protocol and that `val`/`test` share speakers.
