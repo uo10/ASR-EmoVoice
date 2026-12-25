@@ -146,11 +146,11 @@ def _text_stage(text: str) -> EmotionResult:
     return predict_text(text)
 
 
-def _tts_stage(reply: str) -> str:
+def _tts_stage(reply: str, emotion: str | None) -> str:
     """Synthesize the reply through the public contract."""
     from interaction.tts import synthesize
 
-    return synthesize(reply)
+    return synthesize(reply, emotion=emotion)
 
 
 def process_audio(path: str, history: list | None = None) -> InteractionResult:
@@ -287,7 +287,8 @@ def process_turn(
     audio_path = None
     check_cancelled()
     if synthesize and reply:
-        tts_outcome = _run_stage("tts", lambda: _tts_stage(reply))
+        emotion = None if fusion.is_uncertain else fusion.label
+        tts_outcome = _run_stage("tts", lambda: _tts_stage(reply, emotion))
         if timings_ms is not None:
             timings_ms["tts"] = tts_outcome.latency_ms
         if tts_outcome.value:

@@ -1,19 +1,22 @@
 """Offline checks for the dialogue -> Kokoro -> WAV boundary."""
 
+import io
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import numpy as np
 import pytest
 import soundfile as sf
 
 from core import pipeline
 from core.schemas import ASRResult
-from interaction import llm_client, tts
+from interaction import llm_client, minimax, tts
 
 
 @pytest.fixture
 def engine(monkeypatch, tmp_path):
+    monkeypatch.setenv("EMOVOICE_TTS_PROVIDER", "kokoro")
     calls = []
 
     def generate(text, *, sid, speed):
@@ -84,3 +87,66 @@ def test_pipeline_reads_llm_or_rule_reply(engine, monkeypatch, tmp_path, llm_rep
     assert failed.reply == result.reply
     assert failed.audio_path is None
     assert list(tmp_path.glob("*.wav")) == [Path(result.audio_path)]
+
+
+@pytest.fixture
+def cloud(engine, monkeypatch):
+    monkeypatch.setenv("EMOVOICE_TTS_PROVIDER", "minimax")
+    monkeypatch.setenv("EMOVOICE_TTS_API_KEY", "fake-secret")
+    monkeypatch.setenv("EMOVOICE_TTS_VOICE_ID", "test-voice")
+    monkeypatch.setenv("EMOVOICE_TTS_FALLBACK", "none")
+    return engine[1]
+
+
+@pytest.mark.parametrize("label, affect, speed", [
+    ("happy", "happy", 1.05), ("sad", "calm", 0.9), ("angry", "calm", 0.94),
+    ("fearful", "calm", 0.92), ("disgusted", "calm", 0.97),
+    ("surprised", "surprised", 1.02), ("neutral", "calm", 1), (None, "calm", 1),
+])
+def test_minimax_wav(cloud, monkeypatch, label, affect, speed):
+    text = "今天过得怎么样？" * 20
+    buf = io.BytesIO()
+    sf.write(buf, [0.2, -0.2], 24000, format="WAV")
+
+    def post(url, *, headers, json, timeout):
+        assert url == minimax.URL
+        assert headers["Authorization"] == "Bearer fake-secret"
+        assert json["text"] == text
+        assert json["voice_setting"] == {
+            "voice_id": "test-voice", "emotion": affect, "speed": speed,
+        }
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "base_resp": {"status_code": 0}, "data": {"audio": buf.getvalue().hex()},
+        })
+
+    monkeypatch.setattr(httpx, "post", post)
+    path = Path(tts.synthesize(text, emotion=label))
+    assert not cloud
+    assert sf.info(path).subtype == "PCM_16"
+    assert sf.info(path).samplerate == 24000
+    assert sf.info(path).frames == 2
+
+
+@pytest.mark.parametrize("failure", ["timeout", "api", "invalid", "missing"])
+def test_minimax_failure(cloud, monkeypatch, failure, tmp_path, caplog):
+    def post(url, **kwargs):
+        if failure == "timeout":
+            raise httpx.ReadTimeout("fake-secret")
+        if failure == "missing":
+            pytest.fail("Missing key should stop the request")
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "base_resp": {"status_code": 1004 if failure == "api" else 0,
+                          "status_msg": "fake-secret"},
+            "data": {"audio": "abcd"},
+        })
+
+    monkeypatch.setattr(httpx, "post", post)
+    if failure == "missing":
+        monkeypatch.delenv("EMOVOICE_TTS_API_KEY")
+    with pytest.raises(minimax.MiniMaxError):
+        tts.synthesize("你好")
+    assert not list(tmp_path.glob("*.wav"))
+    monkeypatch.setenv("EMOVOICE_TTS_FALLBACK", "kokoro")
+    assert Path(tts.synthesize("你好")).exists()
+    assert cloud == [("你好", 3, 1.0)]
+    assert "fake-secret" not in caplog.text

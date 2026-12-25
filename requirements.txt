@@ -10,5 +10,6 @@ pyyaml
 python-dotenv
 pytest
 openai
+httpx>=0.24,<1
 sherpa-onnx==2.0.4
 # Install torch, torchaudio and funasr separately for your hardware.

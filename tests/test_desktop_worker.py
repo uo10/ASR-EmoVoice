@@ -34,9 +34,10 @@ def test_scoped_protocol(monkeypatch):
         assert not cancelled.is_set()
         received.append((text, history, audio))
         emit("reply", {"content": "好"})
-        return "好"
+        return "好", "sad"
 
-    def speak(text, stop, emit, *, notify_start):
+    def speak(text, stop, emit, *, emotion, notify_start):
+        assert emotion == "sad"
         assert notify_start
         emit("playback_started")
         done.set()
@@ -136,7 +137,7 @@ def test_playback_events_and_file_cleanup(tmp_path, monkeypatch):
         def __exit__(self, *_):
             pass
 
-    monkeypatch.setattr(tts, "synthesize", lambda text: str(path))
+    monkeypatch.setattr(tts, "synthesize", lambda text, emotion: str(path))
     monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(OutputStream=Output))
     speech.speak("好", stop, lambda k, *_: events.append(k), notify_start=True)
     assert events == ["open", "playback_started", "spectrum", "write", "abort"]
@@ -173,7 +174,7 @@ def test_upload_command_retains_audio_and_runs_reply(monkeypatch):
         received.append((text, history, audio))
         emit("reply", {"content": "收到"})
         done.set()
-        return "收到"
+        return "收到", None
 
     def lines():
         yield json.dumps(["upload", {**SCOPE, "path": "sample.wav"}])

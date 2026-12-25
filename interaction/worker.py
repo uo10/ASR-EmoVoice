@@ -94,8 +94,11 @@ def main():
                 )
                 return
             kwargs = {"audio": audio, "cancelled": turn.cancelled} if turn.scope else {}
-            reply = respond(payload["text"], payload["history"], emit, **kwargs)
+            response = respond(payload["text"], payload["history"], emit, **kwargs)
             del audio, kwargs
+            if response is None:
+                return
+            reply, emotion = response
         except Exception as exc:
             print(type(exc).__name__, file=sys.stderr)
             if action in ("record", "upload"):
@@ -110,10 +113,7 @@ def main():
             return
         try:
             if not stop.is_set() and payload.get("play", True):
-                if turn.scope:
-                    speak(reply, stop, emit, notify_start=True)
-                else:
-                    speak(reply, stop, emit)
+                speak(reply, stop, emit, emotion=emotion, notify_start=bool(turn.scope))
         except Exception as exc:
             print(f"Playback unavailable: {type(exc).__name__}", file=sys.stderr)
             if not stop.is_set():
