@@ -105,8 +105,12 @@ def combine(
         + (1.0 - acoustic_weight) * text_probabilities
     )
     # Guard against float drift so the convex combination still satisfies the
-    # shared distribution contract.
-    fused = validate_distribution(fused, "fused.probabilities")
+    # shared distribution contract. Both inputs are valid distributions, so
+    # the convex combination sums to one up to the inputs' own tolerance and
+    # floating-point error; dividing by the sum removes that drift instead of
+    # rejecting an otherwise valid pair whose inputs sit near the 1e-6
+    # tolerance boundary.
+    fused = validate_distribution(fused / fused.sum(), "fused.probabilities")
     return FusionResult(
         probabilities=fused,
         label=argmax_label(fused),

@@ -163,20 +163,20 @@ def _parse_probabilities(row: dict, where: str, sample_id: str) -> np.ndarray:
         )
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{where}: non-numeric probability for {sample_id}") from exc
-    try:
-        return validate_distribution(vector, f"{where}: {sample_id}.probabilities")
-    except ValueError:
-        total = float(vector.sum())
-        if (
-            np.all(np.isfinite(vector))
-            and np.all(vector >= 0.0)
-            and abs(total - 1.0) <= CSV_ROUNDING_TOLERANCE
-            and total > 0.0
-        ):
-            return validate_distribution(
-                vector / total, f"{where}: {sample_id}.probabilities"
-            )
-        raise
+    if not np.all(np.isfinite(vector)) or np.any(vector < 0.0):
+        raise ValueError(
+            f"{where}: {sample_id}.probabilities contains non-finite or negative values"
+        )
+    total = float(vector.sum())
+    if total <= 0.0 or abs(total - 1.0) > CSV_ROUNDING_TOLERANCE:
+        raise ValueError(
+            f"{where}: {sample_id}.probabilities must sum to 1 within "
+            f"{CSV_ROUNDING_TOLERANCE}, got {total}"
+        )
+    # Renormalise every row, not only the ones that fail the 1e-6 contract:
+    # a vector summing to 1.000001 passes validation but a convex combination
+    # of two such vectors can drift past the tolerance inside fusion.
+    return validate_distribution(vector / total, f"{where}: {sample_id}.probabilities")
 
 
 def _parse_bool(value: str) -> bool:
