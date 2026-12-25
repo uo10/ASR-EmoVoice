@@ -1,5 +1,7 @@
 """Tests for the accepted-only vs full-set scoring contract."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -113,3 +115,32 @@ def test_all_rejected_still_reports_full_set_metrics():
     assert metrics["accepted_metrics"] is None
     assert metrics["full_set_metrics"]["accuracy"] == pytest.approx(0.0)
     assert metrics["full_set_metrics"]["macro_f1"] == pytest.approx(0.0)
+
+
+def test_hubert_backend_is_available(monkeypatch, tmp_path):
+    """The hubert backend delegates to acoustic.hubert_ser on preprocessed audio."""
+    from experiments import evaluate_ser
+
+    calls = []
+
+    class FakeResult:
+        available = True
+        label = "happy"
+        probabilities = np.eye(7)[0]
+        latency_ms = 1.0
+        quality = 1.0
+
+    monkeypatch.setattr(
+        "audio.preprocessing.preprocess", lambda path: calls.append(("pre", path)) or "audio"
+    )
+    monkeypatch.setattr(
+        "acoustic.hubert_ser.predict_acoustic",
+        lambda audio: calls.append(("predict", audio)) or FakeResult(),
+    )
+
+    result = evaluate_ser.predict_hubert("data/processed/wav/x.wav")
+
+    assert result.label == "happy"
+    assert [kind for kind, _ in calls] == ["pre", "predict"]
+    assert Path(calls[0][1]).as_posix().endswith("data/processed/wav/x.wav")
+    assert calls[1][1] == "audio"
