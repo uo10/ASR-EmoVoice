@@ -4,10 +4,12 @@ Usage:
     python experiments/evaluate_ser.py --backend emotion2vec --split test
     python experiments/evaluate_ser.py --backend emotion2vec --split test --limit 50
     python experiments/evaluate_ser.py --backend traditional --model mfcc_svm
+    python experiments/evaluate_ser.py --backend hubert --split test
 
 Outputs (under experiments/results/):
     emotion2vec_<split>_metrics.json
     traditional_<model>_<split>_metrics.json
+    hubert_<split>_metrics.json
     <tag>_confusion.png
     <tag>_predictions.csv  (14 columns, same schema as training)
 """
@@ -70,6 +72,14 @@ def predict_traditional(audio_path: str, model_name: str):
     from audio.preprocessing import preprocess
 
     return predict_acoustic(preprocess(str(PROJECT_ROOT / audio_path)), model=model_name)
+
+
+def predict_hubert(audio_path: str):
+    """Preprocess one file and delegate to the frozen HuBERT Base + SVM entry."""
+    from acoustic.hubert_ser import predict_acoustic
+    from audio.preprocessing import preprocess
+
+    return predict_acoustic(preprocess(str(PROJECT_ROOT / audio_path)))
 
 
 def save_confusion(y_true: np.ndarray, y_pred: np.ndarray, path: Path) -> None:
@@ -220,7 +230,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate a SER backend on one split")
     parser.add_argument(
         "--backend",
-        choices=["emotion2vec", "traditional"],
+        choices=["emotion2vec", "traditional", "hubert"],
         required=True,
         help="which backend to evaluate",
     )
@@ -257,6 +267,8 @@ def main() -> None:
     ):
         if args.backend == "emotion2vec":
             result = predict_emotion2vec(audio_path)
+        elif args.backend == "hubert":
+            result = predict_hubert(audio_path)
         else:
             result = predict_traditional(audio_path, args.model)
 
@@ -294,7 +306,11 @@ def main() -> None:
 
     summary = {
         "backend": args.backend,
-        "model": args.model if args.backend == "traditional" else "emotion2vec_plus_large",
+        "model": (
+            args.model
+            if args.backend == "traditional"
+            else "hubert_svm" if args.backend == "hubert" else "emotion2vec_plus_large"
+        ),
         "split": args.split,
         **metrics,
     }
