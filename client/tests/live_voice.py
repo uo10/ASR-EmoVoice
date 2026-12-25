@@ -1,4 +1,4 @@
-"""Exercise VAD, Qwen3-ASR, MacBERT and Kokoro without audio devices.
+"""Exercise VAD, Qwen3-ASR, MacBERT, optional HuBERT + SVM and Kokoro.
 
 Run from the repository root with python client/tests/live_voice.py path/to/example.wav.
 Use --report result.json to save metrics without audio or transcript text.
@@ -13,21 +13,60 @@ import sys
 import threading
 from pathlib import Path
 from queue import Queue
+from unittest.mock import patch
 from uuid import uuid4
 
 import numpy as np
-import sounddevice as sd
-import soundfile as sf
-import soxr
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from core.schemas import DATASET_LABELS, argmax_label, validate_distribution  # noqa: E402
+from core.schemas import (  # noqa: E402
+    DATASET_LABELS, UNCERTAIN_LABEL, argmax_label, validate_distribution,
+)
+from fusion.conflict_detection import conflict_score  # noqa: E402
 from interaction import speech, worker  # noqa: E402
 
 
-def check(path, report=None):
+def validate_analysis(analysis, *, require_both):
+    """Verify the serialized predictions and their weighted combination."""
+    assert analysis["labels"] == list(DATASET_LABELS), "Unexpected label order"
+
+    def scores(name):
+        result = analysis[name]
+        p = validate_distribution(result["probabilities"], name)
+        assert result["label"] == argmax_label(p), f"{name}: wrong label"
+        assert np.isclose(result["confidence"], p.max()), f"{name}: wrong confidence"
+        return p
+
+    assert analysis["semantic"]["available"] is True, "MacBERT unavailable"
+    text = scores("semantic")
+    acoustic = analysis["acoustic"]
+    fusion = analysis["fusion"]
+    fused = scores("fusion")
+    a, t = fusion["acoustic_weight"], fusion["text_weight"]
+    assert 0 <= a <= 1 and 0 <= t <= 1 and abs(a + t - 1) <= 1e-6, "Invalid weights"
+    if acoustic["available"] is True:
+        audio = scores("acoustic")
+        expected = a * audio + t * text
+        conflict = conflict_score(audio, text)
+    else:
+        assert not require_both, "HuBERT + SVM unavailable in strict mode"
+        assert acoustic["available"] is False and acoustic["probabilities"] is None
+        assert acoustic["label"] == UNCERTAIN_LABEL and acoustic["confidence"] == 0
+        assert (a, t) == (0, 1), "Invalid fallback weights"
+        expected, conflict = text, 0.0
+    np.testing.assert_allclose(fused, expected, atol=1e-6, rtol=0)
+    assert np.isclose(fusion["conflict_score"], conflict), "Invalid conflict score"
+
+
+def check(path, report=None, *, require_both=False):
+    import sounddevice as sd
+    import soundfile as sf
+    import soxr
+
+    if not __debug__:
+        raise RuntimeError("Run without -O so validation assertions are enabled")
     original = sys.stdout
     events = Queue()
     scope = {"session_id": str(uuid4()), "request_id": str(uuid4())}
@@ -93,31 +132,38 @@ def check(path, report=None):
         assert transcript.strip()
         yield json.dumps(["reply", {**scope, "text": transcript, "history": []}])
         analysis = until("analysis")
-        semantic = analysis["semantic"]
-        assert semantic["available"] and analysis["labels"] == list(DATASET_LABELS)
-        probs = validate_distribution(np.asarray(semantic["probabilities"]))
-        assert semantic["label"] == argmax_label(probs)
-        assert np.isclose(semantic["confidence"], probs.max())
+        validate_analysis(analysis, require_both=require_both)
+        fusion = analysis["fusion"]
+        reply = until("reply")
+        dialogue.assert_called_once()
+        text, decision, _ = dialogue.call_args.args
+        assert text == transcript and speech._wire_result(decision) == fusion
+        uncertain = fusion["is_uncertain"]
+        assert reply["content"].strip()
+        assert reply["emotion"] == (UNCERTAIN_LABEL if uncertain else fusion["label"])
+        assert reply["confidence"] == (None if uncertain else fusion["confidence"])
         evidence.update(
+            require_both=require_both,
             transcript_characters=len(transcript),
-            labels=analysis["labels"],
-            semantic=semantic,
+            **analysis,
             acoustic_available=analysis["acoustic"]["available"],
+            reply_emotion=reply["emotion"],
+            reply_confidence=reply["confidence"],
         )
-        assert until("reply")["content"]
         until("playback_started")
         until("done")
 
-    os.environ["LLM_API_KEY"] = ""
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    speech.capture_microphone = capture
-    sd.OutputStream = Sink
-    stdin = sys.stdin
-    try:
-        sys.stdin, sys.stdout = commands(), Output()
+    with (
+        patch.dict(os.environ, LLM_API_KEY="", HF_HUB_OFFLINE="1"),
+        patch.object(speech, "capture_microphone", capture),
+        patch.object(sd, "OutputStream", Sink),
+        patch.object(
+            speech.pipeline, "generate_reply", wraps=speech.pipeline.generate_reply
+        ) as dialogue,
+        patch.object(sys, "stdin", commands()),
+        patch.object(sys, "stdout", Output()),
+    ):
         worker.main()
-    finally:
-        sys.stdin, sys.stdout = stdin, original
     assert written > 0 and peak > 0 and sample_rate > 0
     assert "spectrum" in sequence[: sequence.index("review")]
     assert "spectrum" in sequence[sequence.index("playback_started") :]
@@ -133,9 +179,11 @@ def check(path, report=None):
             sample_rate_hz=sample_rate,
             peak=peak,
         )
+        Path(report).parent.mkdir(parents=True, exist_ok=True)
         Path(report).write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     print(
-        f"OK: {sequence.count('spectrum')} FFT frames, {written} PCM samples",
+        f"OK: acoustic={evidence['acoustic_available']}, "
+        f"{sequence.count('spectrum')} FFT frames, {written} PCM samples",
         file=original,
     )
 
@@ -144,5 +192,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wav", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument(
+        "--require-both", action="store_true",
+        help="Fail if HuBERT + SVM or MacBERT is unavailable",
+    )
     args = parser.parse_args()
-    check(args.wav, args.report)
+    check(args.wav, args.report, require_both=args.require_both)

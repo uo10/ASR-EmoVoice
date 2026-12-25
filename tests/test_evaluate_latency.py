@@ -68,7 +68,7 @@ def test_replay_timing_and_cleanup(monkeypatch, tmp_path, online):
 
     output = tmp_path / "output.wav"
 
-    def synthesize(text):
+    def synthesize(text, emotion):
         sf.write(output, sample.waveform, 16000)
         clock[0] += 0.05
         return str(output)
