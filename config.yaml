@@ -9,12 +9,20 @@ emotion:
   # Frozen order; must match DATASET_LABELS in core/schemas.py.
   labels: [happy, sad, angry, neutral, surprised, disgusted, fearful]
 fusion:
-  mode: adaptive  # adaptive for entropy weighting, fixed for the baseline
-  fixed_acoustic_weight: 0.5
+  # Fixed weight is the delivery default: on EmotionTalk validation the best
+  # fixed acoustic weight (0.2) was the strongest fusion variant; entropy
+  # weighting scored lower on test (Macro-F1 0.2907 vs 0.3589). See
+  # docs/report/fusion-evaluation.md. Use "adaptive" to switch to entropy weights.
+  mode: fixed
+  # Selected on validation only (experiments/evaluate_fusion.py --select,
+  # 2026-12-25): alpha = 0.2 gives test Macro-F1 0.3589 / accuracy 0.4743.
+  fixed_acoustic_weight: 0.2
   epsilon: 0.000001
   # Thresholds must be chosen on the validation split, never on test.
   # null disables that rejection rule, so the default keeps every prediction
   # and the core comparison stays free of rejection.
+  # The validation search did not select a rejection threshold (the rejected
+  # variant scored below the core variants), so both rules stay disabled.
   # rejection_threshold: minimum fused confidence in [0, 1]; below it the turn
   #   is marked uncertain.
   rejection_threshold: null

@@ -101,13 +101,19 @@ def test_full_turn_returns_complete_result(stub_stages):
 
 
 def test_fusion_uses_both_branches(stub_stages):
+    # config.yaml defaults to the validation-selected fixed weight 0.2.
+    import yaml
+
+    alpha = yaml.safe_load(pipeline.CONFIG_PATH.read_text(encoding="utf-8"))["fusion"][
+        "fixed_acoustic_weight"
+    ]
     result = pipeline.process_audio("dummy.wav")
 
-    assert result.fusion.acoustic_weight == 0.5
-    assert result.fusion.text_weight == 0.5
+    assert result.fusion.acoustic_weight == alpha
+    assert result.fusion.text_weight == pytest.approx(1.0 - alpha)
     assert result.acoustic.probabilities is not None
     assert result.semantic.probabilities is not None
-    expected = 0.5 * result.acoustic.probabilities + 0.5 * result.semantic.probabilities
+    expected = alpha * result.acoustic.probabilities + (1.0 - alpha) * result.semantic.probabilities
     assert result.fusion.probabilities is not None
     assert np.allclose(result.fusion.probabilities, expected)
 
