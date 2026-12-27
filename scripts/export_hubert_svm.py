@@ -75,6 +75,16 @@ def build_pipeline() -> Pipeline:
     ])
 
 
+def ordered_probabilities(pipeline: Pipeline, features: np.ndarray) -> np.ndarray:
+    """Softmax over decision scores, reordered to DATASET_LABELS."""
+    classes = [str(label) for label in pipeline.named_steps["clf"].classes_]
+    order = [classes.index(label) for label in DATASET_LABELS]
+    scores = np.asarray(pipeline.decision_function(features))[:, order]
+    scores = scores - scores.max(axis=1, keepdims=True)
+    exp = np.exp(scores)
+    return exp / exp.sum(axis=1, keepdims=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Export frozen HuBERT Base + SVM bundle")
     parser.add_argument("--features", default=str(HUBERT_PATH))
@@ -99,7 +109,9 @@ def main() -> None:
     pipeline.fit(features[train_mask], emotions[train_mask])
     fit_seconds = time.time() - started
 
-    y_pred = pipeline.predict(features[test_mask])
+    proba = ordered_probabilities(pipeline, features[test_mask])
+    # Contract: label = argmax(probabilities), ties resolved by DATASET_LABELS order.
+    y_pred = np.array([DATASET_LABELS[int(index)] for index in proba.argmax(axis=1)])
     accuracy = float(accuracy_score(emotions[test_mask], y_pred))
     macro_f1 = float(
         f1_score(emotions[test_mask], y_pred, average="macro", labels=list(DATASET_LABELS), zero_division=0)
@@ -117,6 +129,7 @@ def main() -> None:
         "test_size": int(test_mask.sum()),
         "fit_seconds": round(fit_seconds, 2),
         "reference_metrics": {"accuracy": accuracy, "macro_f1": macro_f1},
+        "decision_rule": "argmax(softmax(decision_function))",
         "protocol": "strict_9to1 (official train / official test)",
     }
 

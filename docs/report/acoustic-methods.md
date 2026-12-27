@@ -94,7 +94,11 @@ trained on the 15,413 train utterances. The encoder weights are not updated.
 
 The exported bundle sets `probability=False`; the seven-class distribution is
 `softmax(decision_function(x))` after reordering the decision scores into the
-canonical label order. These scores are relative, not calibrated probabilities;
+canonical label order. The bundle selects the label by argmax of that
+distribution (ties resolved by label order), which is the number reported here.
+`SVC.predict` instead applies one-vs-one voting and disagrees on 2.4% of test
+utterances; that rule would score 0.2110 Macro-F1 but is not the deployed one.
+These scores are relative, not calibrated probabilities;
 they are suitable for entropy weighting in fusion but must not be reported as
 calibrated confidence. Artifacts: `models/hubert_base_ls960/` (360 MB),
 `models/acoustic_hubert_svm.joblib` (about 95 MB), exported by
@@ -144,7 +148,7 @@ Table 3. Strict test results (1,929 utterances, sorted by Macro-F1).
 
 | Model | Acc | Macro-F1 | Weighted-F1 | UA | Full-set Acc | Full-set Macro-F1 | Coverage |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **HuBERT Base + SVM** | 24.73 | **21.10** | 25.33 | **25.51** | 24.73 | **21.10** | 100% |
+| **HuBERT Base + SVM** | 24.73 | **20.76** | 25.38 | **25.08** | 24.73 | **20.76** | 100% |
 | emotion2vec+ zero-shot | **32.62** | 20.17 | 32.01 | 22.11 | 32.35 | 20.10 | 99.17% (16 rejected) |
 | Full 89-d + SVM | 21.00 | 18.43 | 22.31 | 22.78 | 21.00 | 18.43 | 100% |
 | MFCC 78-d + SVM | 20.68 | 18.43 | 21.80 | 23.18 | 20.68 | 18.43 | 100% |
@@ -170,14 +174,14 @@ Table 4. Per-class F1 on the strict test split (accepted samples).
 
 | Class | HuBERT + SVM | emotion2vec+ zero-shot | MFCC 78-d + SVM | Full 89-d + RF |
 | --- | ---: | ---: | ---: | ---: |
-| happy | 0.182 | 0.218 | 0.151 | 0.000 |
-| sad | 0.171 | 0.157 | 0.169 | 0.036 |
-| angry | 0.385 | **0.391** | 0.346 | 0.272 |
-| neutral | 0.247 | **0.458** | 0.210 | **0.615** |
-| surprised | **0.332** | 0.117 | 0.268 | 0.000 |
-| disgusted | **0.073** | 0.034 | 0.029 | 0.000 |
-| fearful | 0.087 | 0.036 | **0.116** | 0.000 |
-| Macro | **0.211** | 0.202 | 0.184 | 0.132 |
+| happy | 0.178 | 0.218 | 0.151 | 0.000 |
+| sad | 0.167 | 0.157 | 0.169 | 0.036 |
+| angry | 0.386 | **0.391** | 0.346 | 0.272 |
+| neutral | 0.253 | **0.458** | 0.210 | **0.615** |
+| surprised | **0.329** | 0.117 | 0.268 | 0.000 |
+| disgusted | **0.052** | 0.034 | 0.029 | 0.000 |
+| fearful | 0.089 | 0.036 | **0.116** | 0.000 |
+| Macro | **0.208** | 0.202 | 0.184 | 0.132 |
 
 The two strong models fail differently. Zero-shot is neutral- and
 angry-heavy and nearly ignores surprised (0.117). Frozen HuBERT + SVM spreads

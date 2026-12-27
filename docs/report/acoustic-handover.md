@@ -8,7 +8,7 @@
 
 | Role | Backend | Why |
 | --- | --- | --- |
-| Primary (report) | HuBERT Base (frozen) + SVM | Best strict Macro-F1 (0.2110) and UA (0.2551) |
+| Primary (report) | HuBERT Base (frozen) + SVM | Best strict Macro-F1 (0.2076) and UA (0.2508) |
 | Demo alternative | emotion2vec+ zero-shot | Best accuracy (32.62%) and the only native rejection path |
 | CPU fallback | MFCC 78-d + SVM | 10.5 MB, CPU-only, no Transformer |
 

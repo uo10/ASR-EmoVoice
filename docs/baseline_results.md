@@ -7,7 +7,7 @@
 ## Selected acoustic backend
 
 The delivery backend is **HuBERT Base (frozen) + SVM** (`strict_9to1` test:
-Acc 24.73%, Macro-F1 0.2110, UA 0.2551, coverage 100%). It has the highest
+Acc 24.73%, Macro-F1 0.2076, UA 0.2508, coverage 100%). It has the highest
 Macro-F1 and UA of the 14 configurations; the classifier is trained on our own
 train block rather than using a pretrained head as-is.
 
