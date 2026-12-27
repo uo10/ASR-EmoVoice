@@ -57,7 +57,7 @@ def stub_stages(monkeypatch):
     def fake_text(text):
         return make_emotion("sad")
 
-    def fake_tts(reply):
+    def fake_tts(reply, emotion):
         return "out/audio.mp3"
 
     monkeypatch.setattr(pipeline, "_preprocess", fake_preprocess)
@@ -78,6 +78,13 @@ def stub_stages(monkeypatch):
 
 
 def test_full_turn_returns_complete_result(stub_stages):
+    calls = []
+
+    def capture(reply, emotion):
+        calls.append((reply, emotion))
+        return "out/audio.mp3"
+
+    stub_stages.setattr(pipeline, "_tts_stage", capture)
     result = pipeline.process_audio("dummy.wav")
 
     assert result.asr.available is True
@@ -89,6 +96,7 @@ def test_full_turn_returns_complete_result(stub_stages):
     assert result.fusion.probabilities is not None
     assert result.fusion.is_uncertain is False
     assert result.reply
+    assert calls == [(result.reply, result.fusion.label)]
     assert result.audio_path == "out/audio.mp3"
 
 
@@ -368,7 +376,7 @@ def test_both_branches_failing_yields_uncertain_fusion(stub_stages):
 
 def test_tts_failure_keeps_text_reply(stub_stages):
     stub_stages.setattr(
-        pipeline, "_tts_stage", lambda reply: (_ for _ in ()).throw(
+        pipeline, "_tts_stage", lambda reply, emotion: (_ for _ in ()).throw(
             NotImplementedError("TODO: interaction/tts.py")
         )
     )
@@ -380,7 +388,7 @@ def test_tts_failure_keeps_text_reply(stub_stages):
 
 
 def test_tts_returning_empty_string_yields_no_audio_path(stub_stages):
-    stub_stages.setattr(pipeline, "_tts_stage", lambda reply: "")
+    stub_stages.setattr(pipeline, "_tts_stage", lambda reply, emotion: "")
 
     result = pipeline.process_audio("dummy.wav")
 

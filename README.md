@@ -1,6 +1,6 @@
 # ASR-EmoVoice
 
-ASR-EmoVoice supports Mandarin voice conversations. Qwen3-ASR transcribes speech, MacBERT estimates emotion from the transcript, and a frozen HuBERT Base + SVM model analyzes the waveform. The dialogue system uses the available predictions to adapt its reply. Kokoro synthesizes the reply locally.
+ASR-EmoVoice supports Mandarin voice conversations. Qwen3-ASR transcribes speech, MacBERT estimates emotion from the transcript, and a frozen HuBERT Base + SVM model analyzes the waveform. The dialogue system uses the available predictions to adapt its reply. Replies use local Kokoro by default or emotion-aware MiniMax speech when enabled.
 
 ## Processing flow
 
@@ -75,6 +75,47 @@ Install the realtime ASR dependencies with `python -m pip install -r requirement
 - `["reply", {"text": "你好", "history": []}]` generates a reply and starts playback. Send `["stop", {}]` to interrupt speech.
 
 Events are written to standard output. Model logs go to standard error. Set `EMOVOICE_ASR_MODEL_DIR` and `EMOVOICE_VAD_DIR` to override model locations.
+
+## MiniMax reply synthesis (optional)
+
+The desktop Python worker and `process_audio()` share the same backend. Set
+these variables in PowerShell before launching the client from this directory.
+The launcher inherits environment variables and does not load `.env` automatically.
+
+```powershell
+$env:EMOVOICE_TTS_PROVIDER = "minimax"
+$env:EMOVOICE_TTS_API_KEY = [System.Net.NetworkCredential]::new("", (Read-Host "MiniMax API key" -AsSecureString)).Password
+$env:EMOVOICE_TTS_FALLBACK = "none"
+python -c "from interaction.tts import synthesize; print(synthesize('听起来你今天很累，我们慢慢聊。', emotion='sad'))"
+$env:EMOVOICE_TTS_FALLBACK = "kokoro"
+.\client\launch-local.cmd
+```
+
+The smoke test makes a billable request and prints a temporary WAV path.
+Delete the file after listening. Use the same Python environment as the worker.
+When testing, `none` exposes API errors instead of playing a local voice.
+The default fallback requires the Kokoro bundle below. Set the provider back
+to `kokoro` to disable online speech entirely.
+
+[MiniMax mainland T2A](https://platform.minimaxi.com/docs/api-reference/speech-t2a-http)
+receives the completed assistant reply and voice settings, including the
+chosen affect and pace. The TTS request excludes microphone audio and history.
+It returns a complete 24 kHz mono WAV before playback begins. Override
+`EMOVOICE_TTS_MODEL` (default `speech-2.6-hd`, alternative `speech-2.6-turbo`)
+and `EMOVOICE_TTS_VOICE_ID` (default `male-qn-qingse`) in the same shell.
+
+| Fused user emotion | Assistant emotion | Speed multiplier |
+| --- | --- | --- |
+| happy | happy | 1.05 |
+| surprised | surprised | 1.02 |
+| sad | calm | 0.90 |
+| fearful | calm | 0.92 |
+| angry | calm | 0.94 |
+| disgusted | calm | 0.97 |
+| neutral, uncertain or unavailable | calm | 1.00 |
+
+The multiplier combines with the requested rate within 0.5–2.0.
+Local Kokoro uses the requested rate alone.
 
 ## Offline reply synthesis
 

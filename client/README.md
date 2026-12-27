@@ -63,7 +63,7 @@ The main process assigns the same session and request UUIDs to all commands in a
 
 The worker sends scoped events as `[kind, data, {session_id, request_id}]`. Warmup events have two elements. The worker also accepts unscoped commands. A scoped `cancel` discards the current turn or interrupts playback.
 
-Recording produces `spectrum` and `partial` events. Stopping capture flushes the speech detector and returns `review`. The worker pairs the reviewed text with the retained 16 kHz mono recording. MacBERT classifies the text and emotion2vec+ analyzes the recording when available. The [shared pipeline](../core/pipeline.py) can use either available prediction. Label order follows [DATASET_LABELS](../core/schemas.py).
+Recording produces `spectrum` and `partial` events. Stopping capture flushes the speech detector and returns `review`. The worker pairs the reviewed text with the retained 16 kHz mono recording. MacBERT classifies the text and HuBERT Base + SVM analyzes the recording when available. The [shared pipeline](../core/pipeline.py) can use either available prediction. Label order follows [DATASET_LABELS](../core/schemas.py).
 
 The worker emits `analysis` and `reply`, followed by `playback_started` and spectrum frames if playback is enabled. The `done` event returns the client to idle. Failures appear as `error` or `playback_failed`.
 
@@ -84,6 +84,19 @@ Run the Python tests from the repository root. The voice check requires a spoken
 ```powershell
 python -m pytest tests -q
 python client/tests/live_voice.py models/kokoro-preview.wav --report experiments/results/voice.json
+python client/tests/live_voice.py models/kokoro-preview.wav --require-both --report experiments/results/voice-dual.json
+```
+
+The default check accepts a semantic-only fallback. For `--require-both`, put the HuBERT encoder configuration and weights in `models/hubert_base_ls960/` and the trusted classifier bundle at `models/acoustic_hubert_svm.joblib`. The check validates both distributions, the weighted fusion, conflict score and the decision passed to dialogue. The report omits transcript and reply text.
+
+For a real upload test in Electron, run these commands in a new PowerShell session from `client/` with the same Python environment active. The test selects the WAV through a simulated file dialog, disables automatic playback and online replies, and checks the seven probabilities in each of the three tabs.
+
+```powershell
+$env:EMOVOICE_PYTHON = (Get-Command python).Source
+$env:EMOVOICE_LIVE_TEST = '1'
+$env:EMOVOICE_LIVE_WAV = '../models/kokoro-preview.wav'
+pnpm build
+pnpm exec playwright test python.spec.ts
 ```
 
 Run `pnpm dist` from `client/` to build the platform package under `release/`. The targets are NSIS on Windows, DMG on macOS and AppImage on Linux. The package includes the app, backend source, dependency lists and licenses. Configure Python, dependencies, weights and credentials separately on the target machine. Signing requires a certificate.

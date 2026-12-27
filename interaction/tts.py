@@ -1,5 +1,6 @@
-"""Turn a completed dialogue reply into a local WAV file using Kokoro."""
+"""Turn a completed dialogue reply into a local WAV file using MiniMax or local Kokoro."""
 
+import logging
 import os
 import re
 import tempfile
@@ -55,7 +56,9 @@ def _chunks(text: str):
         yield text
 
 
-def synthesize(text: str, rate: str = "+0%", pitch: str = "+0Hz") -> str:
+def synthesize(
+    text: str, rate: str = "+0%", pitch: str = "+0Hz", *, emotion: str | None = None
+) -> str:
     """Return a unique PCM WAV path. The caller owns the file after playback.
 
     Errors propagate to process_audio, which retains the original text reply.
@@ -64,10 +67,29 @@ def synthesize(text: str, rate: str = "+0%", pitch: str = "+0Hz") -> str:
     if not text:
         raise ValueError("Cannot synthesize an empty reply")
     if pitch not in ("+0Hz", "0Hz", "-0Hz"):
-        raise ValueError("Kokoro does not support independent pitch adjustment")
+        raise ValueError("Independent pitch adjustment is not supported")
     if not re.fullmatch(r"[+-]?\d+%", rate) or not -50 <= int(rate[:-1]) <= 100:
         raise ValueError("Use a percentage rate between -50% and +100%")
     speed = 1 + int(rate[:-1]) / 100
+    provider = os.getenv("EMOVOICE_TTS_PROVIDER", "kokoro").strip().lower()
+    if provider == "minimax":
+        from interaction.minimax import MiniMaxError, synthesize_wav
+
+        fallback = os.getenv("EMOVOICE_TTS_FALLBACK", "kokoro").strip().lower()
+        if fallback not in ("none", "kokoro"):
+            raise ValueError("EMOVOICE_TTS_FALLBACK must be kokoro or none")
+        try:
+            return synthesize_wav(text, emotion, speed)
+        except MiniMaxError as exc:
+            if fallback == "none":
+                raise
+            logging.getLogger(__name__).warning("%s. Using local Kokoro", exc)
+    elif provider != "kokoro":
+        raise ValueError("EMOVOICE_TTS_PROVIDER must be kokoro or minimax")
+    return _kokoro(text, speed)
+
+
+def _kokoro(text: str, speed: float) -> str:
     speaker = int(os.getenv("EMOVOICE_TTS_SPEAKER_ID") or "3")
     model_dir = Path(os.getenv("EMOVOICE_TTS_MODEL_DIR") or DEFAULT_MODEL_DIR)
 

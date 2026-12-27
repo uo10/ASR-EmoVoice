@@ -259,16 +259,16 @@ def respond(text, history, emit, *, audio=None, cancelled=None):
             "semantic_ms": result.semantic.latency_ms,
         },
     )
-    return result.reply
+    return result.reply, None if fusion.is_uncertain else fusion.label
 
 
-def speak(text, stop, emit, *, notify_start=False):
+def speak(text, stop, emit, *, emotion=None, notify_start=False):
     """Play synthesized speech and emit spectrum data from the output PCM blocks."""
     import sounddevice as sd
     import soundfile as sf
     from interaction.tts import synthesize
 
-    path = Path(synthesize(text))
+    path = Path(synthesize(text, emotion=emotion))
     try:
         if stop.is_set():
             return

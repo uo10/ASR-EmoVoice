@@ -13,7 +13,13 @@ The Windows desktop client passed all five unit tests and both Playwright tests.
 
 The [desktop test results](desktop-tests.json) show no skipped tests or retries.
 
-## Voice model output
+## Dual-branch integration
+
+With both models loaded, the [strict worker check](voice-dual.json) transcribed 27 characters from the prerecorded Kokoro sample. HuBERT Base + SVM predicted neutral at 65.34% and MacBERT predicted neutral at 52.06%. Adaptive fusion assigned 61.45% weight to audio and 38.55% to text. The fused neutral confidence was 60.22% and Jensen-Shannon divergence was 0.04635.
+
+The worker passed the same decision to local dialogue and returned the corresponding emotion and confidence. Kokoro wrote 200,712 samples at 24 kHz to the in-memory sink. A separate Playwright run uploaded the WAV through Electron, confirmed the transcript and verified the fusion weights panel and seven probability rows on each tab. Playback was disabled for that run. These checks cover one input and exclude physical devices and online generation. See the [reproduction commands](../../client/README.md#tests-and-packaging).
+
+## Earlier semantic-only run
 
 | Model | Result for one spoken input |
 | --- | --- |
