@@ -61,7 +61,9 @@ def load_split(protocol: str) -> dict[str, set[str]]:
     parts: dict[str, set[str]] = {"train": set(), "test": set()}
     with path.open(encoding="utf-8-sig", newline="") as fh:
         for row in csv.DictReader(fh):
-            parts[row["split"]].add(row["sample_id"])
+            split = row["split"]
+            if split in parts:
+                parts[split].add(row["sample_id"])
     return parts
 
 
@@ -201,9 +203,11 @@ def main() -> None:
         fit_seconds = time.time() - started
 
         begin = time.perf_counter()
-        y_pred = pipeline.predict(X_all[test_idx])
-        predict_ms = (time.perf_counter() - begin) * 1000.0
         proba = ordered_probabilities(pipeline, X_all[test_idx])
+        predict_ms = (time.perf_counter() - begin) * 1000.0
+        # Keep label consistent with the contract: label = argmax(probabilities),
+        # ties resolved by DATASET_LABELS order (numpy.argmax keeps the first).
+        y_pred = np.array([DATASET_LABELS[int(index)] for index in proba.argmax(axis=1)])
         metrics = compute_metrics(y_all[test_idx], y_pred)
         per_sample_ms = predict_ms / max(len(test_idx), 1)
 
