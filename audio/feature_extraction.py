@@ -67,11 +67,11 @@ def _pause_stats(rms: np.ndarray, sample_rate: int) -> tuple[float, float]:
     return ratio, mean_pause
 
 
-def extract_features(audio: AudioSample) -> np.ndarray:
-    """Extract 89 features from a 16 kHz mono waveform.
+def frame_series(audio: AudioSample) -> dict[str, np.ndarray | int]:
+    """Return frame-level MFCC, RMS, F0 and ZCR for feature extraction and plots.
 
-    Short clips are zero-padded to one frame; F0 statistics are zero when no
-    voiced frame is detected.
+    The statistics in :func:`extract_features` are derived from these arrays, so
+    the visualisation layer reuses exactly the parameters used at training time.
     """
     waveform = np.asarray(audio.waveform, dtype=np.float32).reshape(-1)
     sample_rate = int(audio.sample_rate)
@@ -92,8 +92,6 @@ def extract_features(audio: AudioSample) -> np.ndarray:
         fmin=0.0,
         fmax=sample_rate / 2,
     )
-    delta = _delta(mfcc, order=1)
-    delta2 = _delta(mfcc, order=2)
 
     rms = librosa.feature.rms(
         y=waveform, frame_length=FRAME_LENGTH, hop_length=HOP_LENGTH
@@ -112,7 +110,31 @@ def extract_features(audio: AudioSample) -> np.ndarray:
     )
 
     frames = min(rms.size, f0.size)
-    rms, f0 = rms[:frames], f0[:frames]
+    return {
+        "sample_rate": sample_rate,
+        "mfcc": mfcc,
+        "rms": rms[:frames],
+        "f0": f0[:frames],
+        "zcr": zcr[:frames],
+    }
+
+
+def extract_features(audio: AudioSample) -> np.ndarray:
+    """Extract 89 features from a 16 kHz mono waveform.
+
+    Short clips are zero-padded to one frame; F0 statistics are zero when no
+    voiced frame is detected.
+    """
+    series = frame_series(audio)
+    sample_rate = int(series["sample_rate"])
+    mfcc = series["mfcc"]
+    rms = series["rms"]
+    f0 = series["f0"]
+    zcr = series["zcr"]
+
+    delta = _delta(mfcc, order=1)
+    delta2 = _delta(mfcc, order=2)
+
     pause_threshold = max(PAUSE_FLOOR, PAUSE_RATIO * float(np.percentile(rms, 90)))
     voiced = f0[rms >= pause_threshold]
     if voiced.size:
